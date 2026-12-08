@@ -8,6 +8,7 @@ from enum import StrEnum
 class ErrorCode(StrEnum):
     """Почему операция не выполнена."""
 
+    SESSION_NOT_FOUND = "session_not_found"
     ROLE_NOT_FOUND = "role_not_found"
     POLICY_DENIED = "policy_denied"
     APPROVAL_REQUIRED = "approval_required"
@@ -20,6 +21,12 @@ class AgentError(Exception):
     """Базовая ошибка рантайма."""
 
     code: ErrorCode = ErrorCode.RESPONDER
+
+
+class SessionNotFoundError(AgentError):
+    """Сессии нет в летописи."""
+
+    code = ErrorCode.SESSION_NOT_FOUND
 
 
 class RoleNotFoundError(AgentError):
@@ -59,5 +66,6 @@ __all__ = [
     "ErrorCode",
     "PolicyDeniedError",
     "RoleNotFoundError",
+    "SessionNotFoundError",
     "RoleStoreError",
 ]

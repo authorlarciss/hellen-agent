@@ -11,6 +11,7 @@ from hellen_agent.alpha.public.errors import ErrorCode as ErrorCode
 from hellen_agent.alpha.public.errors import PolicyDeniedError as PolicyDeniedError
 from hellen_agent.alpha.public.errors import RoleNotFoundError as RoleNotFoundError
 from hellen_agent.alpha.public.errors import RoleStoreError as RoleStoreError
+from hellen_agent.alpha.public.errors import SessionNotFoundError as SessionNotFoundError
 from hellen_agent.alpha.public.policy import PolicyDecision as PolicyDecision
 from hellen_agent.alpha.public.policy import PolicySpec as PolicySpec
 from hellen_agent.alpha.public.roles import RoleSpec as RoleSpec
@@ -28,4 +29,5 @@ __all__ = [
     "RoleNotFoundError",
     "RoleSpec",
     "RoleStoreError",
+    "SessionNotFoundError",
 ]

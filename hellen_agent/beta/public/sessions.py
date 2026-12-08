@@ -15,6 +15,7 @@ from hellen_ledger.psi.contracts.alpha import (
     SessionId,
     Turn,
     TurnAuthor,
+    UnknownSessionError,
 )
 from hellen_ledger.psi.contracts.beta import turns_from
 from hellen_ledger.psi.contracts.iota import new_client_id, new_session_id
@@ -28,6 +29,7 @@ from hellen_agent.psi.contracts.alpha import (
     ChatResult,
     PolicyDeniedError,
     RoleNotFoundError,
+    SessionNotFoundError,
 )
 from hellen_agent.psi.contracts.delta import IResponder, ISessionLog
 from hellen_agent.psi.contracts.iota import frame_id
@@ -99,7 +101,10 @@ class SessionService:
         *,
         actor: Actor = Actor.USER,
     ) -> ChatResult:
-        session = await self._log.session(session_id)
+        try:
+            session = await self._log.session(session_id)
+        except UnknownSessionError as error:
+            raise SessionNotFoundError(f"session {session_id!r} not found") from error
         role_id = _role_id(session)
         role = await self._roles.get_role(role_id)
         if role is None:
@@ -163,7 +168,10 @@ class SessionService:
         return ChatResult(user_turn=user_turn, agent_turn=agent_turn, frame_id=frame)
 
     async def history(self, session_id: SessionId) -> tuple[Turn, ...]:
-        records = await self._log.read(session_id)
+        try:
+            records = await self._log.read(session_id)
+        except UnknownSessionError as error:
+            raise SessionNotFoundError(f"session {session_id!r} not found") from error
         return turns_from(records, session_id)
 
     async def sessions(self) -> tuple[Session, ...]:

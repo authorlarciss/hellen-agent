@@ -76,6 +76,10 @@ def _parser() -> argparse.ArgumentParser:
 
     history = commands.add_parser("history", help="турны сессии")
     history.add_argument("--session", required=True)
+
+    serve = commands.add_parser("serve", help="HTTP API для AgentPanel")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8767)
     return parser
 
 
@@ -142,6 +146,18 @@ async def _run(namespace: argparse.Namespace, runtime_factory: RuntimeFactory) -
     if namespace.command == "history":
         for turn in await runtime.history(namespace.session):
             print(f"{turn.author}\t{turn.id}\t{turn.text}")
+        return 0
+    if namespace.command == "serve":
+        from hellen_agent.gamma.public.http_server import serve
+
+        server = serve(runtime, host=namespace.host, port=namespace.port)
+        print(f"hellen-agent: http://{namespace.host}:{namespace.port}/api/v1/agent/")
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            return 0
+        finally:
+            server.server_close()
         return 0
     return 2
 

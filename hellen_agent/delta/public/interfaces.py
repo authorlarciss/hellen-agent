@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol
 
+from hellen_alphabet.psi.contracts.alpha import Actor
+from hellen_axis.psi.contracts.alpha import Entity
 from hellen_ledger.psi.contracts.alpha import (
     ClientId,
     Lease,
@@ -16,7 +18,7 @@ from hellen_ledger.psi.contracts.alpha import (
     TurnId,
 )
 
-from hellen_agent.psi.contracts.alpha import ChatRequest
+from hellen_agent.psi.contracts.alpha import ChatRequest, ChatResult
 
 
 class ISessionLog(Protocol):
@@ -62,10 +64,24 @@ class ISessionLog(Protocol):
     ) -> None: ...
 
 
+class IAgentRuntime(Protocol):
+    """Что HTTP/CLI нужно от рантайма; psi реализует структурно."""
+
+    async def list_sessions(self) -> tuple[Session, ...]: ...
+
+    async def history(self, session_id: SessionId) -> tuple[Turn, ...]: ...
+
+    async def send(
+        self, session_id: SessionId, text: str, *, actor: Actor = Actor.USER
+    ) -> ChatResult: ...
+
+    async def list_roles(self) -> tuple[Entity, ...]: ...
+
+
 class IResponder(Protocol):
     """Кто производит ответ агента; в первом срезе — echo."""
 
     async def respond(self, request: ChatRequest) -> str: ...
 
 
-__all__ = ["IResponder", "ISessionLog"]
+__all__ = ["IAgentRuntime", "IResponder", "ISessionLog"]

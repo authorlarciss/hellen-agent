@@ -1,0 +1,187 @@
+"""HTTP-контракт рантайма для AgentPanel: сессии, турны, сообщения, роли."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from hellen_alphabet.psi.contracts.alpha import Actor
+from hellen_axis.psi.contracts.alpha import Entity
+from hellen_axis.psi.contracts.iota import facet_to_data
+from hellen_ledger.psi.contracts.alpha import Session, SessionId, Turn
+
+from hellen_agent.psi.contracts.alpha import (
+    ApprovalRequiredError,
+    BudgetExceededError,
+    PolicyDeniedError,
+    RoleNotFoundError,
+    SessionNotFoundError,
+)
+from hellen_agent.psi.contracts.delta import IAgentRuntime
+
+API_VERSION = "1"
+API_HEADER = "X-Agent-Api"
+BASE = "/api/v1/agent"
+
+ENDPOINTS = (
+    f"{BASE}/health",
+    f"{BASE}/sessions",
+    f"{BASE}/sessions/{{id}}/turns",
+    f"{BASE}/sessions/{{id}}/messages",
+    f"{BASE}/roles",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Response:
+    """Ответ API: статус и JSON-тело."""
+
+    status: int
+    body: dict[str, Any]
+
+
+def _error(status: int, code: str, message: str) -> Response:
+    return Response(status=status, body={"error": {"code": code, "message": message}})
+
+
+def _session_data(session: Session) -> dict[str, Any]:
+    return {
+        "id": str(session.id),
+        "role": session.role,
+        "role_rev": session.role_rev,
+        "cwd": session.cwd,
+        "project": session.project,
+        "context_mode": str(session.context_mode),
+        "parent_session": None if session.parent_session is None else str(session.parent_session),
+        "budget": None
+        if session.budget is None
+        else {
+            "turns": session.budget.turns,
+            "tokens_in": session.budget.tokens_in,
+            "minutes": session.budget.minutes,
+        },
+        "created_at": session.created_at.isoformat(),
+    }
+
+
+def _turn_data(turn: Turn) -> dict[str, Any]:
+    return {
+        "id": str(turn.id),
+        "session_id": str(turn.session_id),
+        "author": str(turn.author),
+        "text": turn.text,
+        "parent_id": None if turn.parent_id is None else str(turn.parent_id),
+        "branch": turn.branch,
+        "frame_id": turn.frame_id,
+        "created_at": turn.created_at.isoformat(),
+    }
+
+
+def _role_data(role: Entity) -> dict[str, Any]:
+    return {
+        "id": str(role.id),
+        "address": str(role.address),
+        "rev": role.rev,
+        "facets": {
+            axis: [facet_to_data(value) for value in values] for axis, values in role.facets.items()
+        },
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class AgentApi:
+    """Маршруты поверх `IAgentRuntime`; домен не знает HTTP."""
+
+    runtime: IAgentRuntime
+
+    async def handle(
+        self,
+        method: str,
+        path: str,
+        query: str,
+        body: dict[str, Any] | None = None,
+    ) -> Response:
+        del query
+        try:
+            return await self._route(method, path, body)
+        except SessionNotFoundError as error:
+            return _error(404, "session_not_found", str(error))
+        except RoleNotFoundError as error:
+            return _error(404, "role_not_found", str(error))
+        except PolicyDeniedError as error:
+            return _error(403, "policy_denied", str(error))
+        except ApprovalRequiredError as error:
+            return _error(409, "approval_required", str(error))
+        except BudgetExceededError as error:
+            return _error(409, "budget_exceeded", str(error))
+        except ValueError as error:
+            return _error(400, "bad_request", str(error))
+
+    async def _route(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None,
+    ) -> Response:
+        if method == "GET" and path == f"{BASE}/health":
+            return Response(200, {"status": "ok", "agent": API_VERSION})
+        if method == "GET" and path == f"{BASE}/sessions":
+            sessions = await self.runtime.list_sessions()
+            return Response(200, {"sessions": [_session_data(session) for session in sessions]})
+        if method == "GET" and path == f"{BASE}/roles":
+            roles = await self.runtime.list_roles()
+            return Response(200, {"roles": [_role_data(role) for role in roles]})
+
+        prefix = f"{BASE}/sessions/"
+        if path.startswith(prefix):
+            rest = path[len(prefix) :]
+            session_id, _, tail = rest.partition("/")
+            if not session_id:
+                return _error(404, "not_found", "missing session id")
+            if method == "GET" and tail == "turns":
+                turns = await self.runtime.history(SessionId(session_id))
+                return Response(
+                    200,
+                    {
+                        "session_id": session_id,
+                        "turns": [_turn_data(turn) for turn in turns],
+                    },
+                )
+            if method == "POST" and tail == "messages":
+                return await self._message(session_id, body)
+            return _error(404, "not_found", "unknown session route")
+
+        return _error(404, "not_found", "unknown route")
+
+    async def _message(self, session_id: str, body: dict[str, Any] | None) -> Response:
+        if body is None:
+            return _error(400, "bad_request", "json body required")
+        text = body.get("text")
+        if not isinstance(text, str) or not text.strip():
+            return _error(400, "bad_request", "text must be a non-empty string")
+        result = await self.runtime.send(SessionId(session_id), text, actor=Actor.USER)
+        return Response(
+            200,
+            {
+                "session_id": session_id,
+                "user": _turn_data(result.user_turn),
+                "agent": _turn_data(result.agent_turn),
+                "frame_id": result.frame_id,
+            },
+        )
+
+
+def accepts_api(value: str | None) -> bool:
+    """Заголовок версии API; без него клиент не говорит на нашем языке."""
+    return value == API_VERSION
+
+
+__all__ = [
+    "API_HEADER",
+    "API_VERSION",
+    "BASE",
+    "ENDPOINTS",
+    "AgentApi",
+    "Response",
+    "accepts_api",
+]
