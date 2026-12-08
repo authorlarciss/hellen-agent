@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from hellen_axis.psi.contracts.alpha import CategoricalValue, Entity, MeasurableValue, TextValue
-from hellen_ledger.psi.contracts.alpha import Session, Turn
+from hellen_ledger.psi.contracts.alpha import Effect, Pin, Session, Turn
 
 
 def _text(entity: Entity, axis: str) -> str:
@@ -36,8 +36,10 @@ def assemble_prompt(
     role: Entity,
     history: tuple[Turn, ...],
     user_turn: Turn,
+    pins: tuple[Pin, ...] = (),
+    effects: tuple[Effect, ...] = (),
 ) -> str:
-    """Детерминированный текст: шапка роли, история, текущий запрос."""
+    """Детерминированный текст: роль, пины, эффекты, история, запрос."""
     lines = [
         "HELLEN CONTEXT v1",
         f"session: {session.id}",
@@ -50,8 +52,17 @@ def assemble_prompt(
         f"max_depth: {_number(role, 'max_depth') or '-'}",
         "persona:",
         _text(role, "persona") or "-",
-        "history:",
     ]
+    if pins:
+        lines.append("pins:")
+        lines.extend(f"- {pin.text}" for pin in pins)
+    if effects:
+        lines.append("effects:")
+        for effect in effects:
+            suffix = " irreversible" if effect.irreversible else ""
+            undo = f" undo={effect.undo_ref}" if effect.undo_ref else ""
+            lines.append(f"- {effect.kind.value} {effect.path}{suffix}{undo}")
+    lines.append("history:")
     for turn in history:
         lines.append(f"{turn.author.value}: {turn.text}")
     lines.extend(("current user:", user_turn.text))

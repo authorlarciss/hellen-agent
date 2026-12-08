@@ -6,7 +6,18 @@ from datetime import UTC, datetime
 
 from hellen_alphabet.psi.contracts.alpha import Actor, Kind, Provenance
 from hellen_axis.psi.contracts.alpha import CategoricalValue, Entity, EntityId, TextValue
-from hellen_ledger.psi.contracts.alpha import Session, SessionId, Turn, TurnAuthor, TurnId
+from hellen_ledger.psi.contracts.alpha import (
+    Effect,
+    EffectId,
+    EffectKind,
+    Pin,
+    PinId,
+    Session,
+    SessionId,
+    Turn,
+    TurnAuthor,
+    TurnId,
+)
 
 from hellen_agent.beta.public.context import assemble_prompt
 from hellen_agent.psi.contracts.iota import frame_id
@@ -48,10 +59,30 @@ def test_prompt_contains_role_history_and_current() -> None:
         text="current",
         created_at=NOW,
     )
-    prompt = assemble_prompt(session, role, history, user)
+    pins = (
+        Pin(
+            id=PinId("p-1"),
+            session_id=session.id,
+            text="remember this",
+            created_at=NOW,
+        ),
+    )
+    effects = (
+        Effect(
+            id=EffectId("e-1"),
+            session_id=session.id,
+            kind=EffectKind.WRITE,
+            path="src/a.py",
+            undo_ref="git:abc",
+            created_at=NOW,
+        ),
+    )
+    prompt = assemble_prompt(session, role, history, user, pins=pins, effects=effects)
     assert prompt.startswith("HELLEN CONTEXT v1")
     assert "developer" in prompt
     assert "user: first" in prompt
+    assert "pins:\n- remember this" in prompt
+    assert "effects:\n- write src/a.py undo=git:abc" in prompt
     assert "current user:\ncurrent" in prompt
 
     first = frame_id(

@@ -17,7 +17,7 @@ from hellen_ledger.psi.contracts.alpha import (
     TurnAuthor,
     UnknownSessionError,
 )
-from hellen_ledger.psi.contracts.beta import turns_from
+from hellen_ledger.psi.contracts.beta import active_pins, effects_from, turns_from
 from hellen_ledger.psi.contracts.iota import new_client_id, new_session_id
 
 from hellen_agent.beta.public.approvals import ApprovalRepository
@@ -158,7 +158,10 @@ class SessionService:
         if role is None:
             raise RoleNotFoundError(f"role {role_id!r} not found")
 
-        turns = await self.history(session_id)
+        records = await self._log.read(session_id)
+        turns = turns_from(records, session_id)
+        pins = active_pins(records, session_id)
+        effects = effects_from(records, session_id)
         decision = await self._policy.decide(role, actor, session.budget)
         if not decision.allowed:
             raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
@@ -193,7 +196,14 @@ class SessionService:
                 client_id=client_id,
                 parent_id=parent,
             )
-            prompt = assemble_prompt(session, role, turns, user_turn)
+            prompt = assemble_prompt(
+                session,
+                role,
+                turns,
+                user_turn,
+                pins=pins,
+                effects=effects,
+            )
             frame = frame_id(
                 session_id=str(session.id),
                 role=session.role,
@@ -249,7 +259,10 @@ class SessionService:
         if role is None:
             raise RoleNotFoundError(f"role {role_id!r} not found")
 
-        turns = await self.history(session_id)
+        records = await self._log.read(session_id)
+        turns = turns_from(records, session_id)
+        pins = active_pins(records, session_id)
+        effects = effects_from(records, session_id)
         decision = await self._policy.decide(role, actor, session.budget)
         if not decision.allowed:
             raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
@@ -285,7 +298,14 @@ class SessionService:
                 client_id=client_id,
                 parent_id=parent,
             )
-            prompt = assemble_prompt(session, role, turns, user_turn)
+            prompt = assemble_prompt(
+                session,
+                role,
+                turns,
+                user_turn,
+                pins=pins,
+                effects=effects,
+            )
             frame = frame_id(
                 session_id=str(session.id),
                 role=session.role,
