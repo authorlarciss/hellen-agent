@@ -80,13 +80,29 @@ user-turn, ids истории. Это **не** полная сборка кон�
 
 ## CLI
 
-`role add|list`, `policy add`, `session create|list`, `chat`, `history`.
-CLI не собирает рантайм сам: `psi.bootstrap.run` передаёт фабрику, поэтому
-`gamma` не импортирует `psi.bootstrap`.
+`role add|list`, `policy add`, `session create|list`, `chat`, `history`,
+`serve`. CLI не собирает рантайм сам: `psi.bootstrap.run` передаёт фабрику,
+поэтому `gamma` не импортирует `psi.bootstrap`.
+
+## HTTP
+
+`AgentApi` — над портом `IAgentRuntime`, без импорта `AgentRuntime`.
+Маршруты:
+
+- `GET /api/v1/agent/health`;
+- `GET /api/v1/agent/sessions`;
+- `GET /api/v1/agent/sessions/{id}/turns`;
+- `POST /api/v1/agent/sessions/{id}/messages` (`{"text": "..."}`);
+- `GET /api/v1/agent/roles`.
+
+Заголовок `X-Agent-Api: 1` обязателен. Ошибки: 400 bad request, 403
+policy_denied, 404 session/role_not_found, 409 approval_required/
+budget_exceeded. `http_server` запускает `asyncio.run` на запрос; runtime не
+держит loop-bound ресурсов. POST ограничен 1 МиБ; всё остальное — 405.
+Сервер слушает loopback; auth/rate-limit — следующий слой.
 
 ## Дальше
 
-- HTTP API для `AgentPanel`: session list, history, send; POST только к
-  runtime, не к архиву.
+- Auth/rate-limit для HTTP; сейчас loopback.
 - Реальный responder (ACP/модель), approvals, бюджеты токенов.
 - Сборка контекста/`frame_id` в ledger, привязки, выжимки диапазона.

@@ -26,6 +26,17 @@ frame: sha256:...
 
 `--version` работает без рантайма.
 
+HTTP для `AgentPanel`:
+
+```bash
+python -m hellen_agent.main --ledger-root .hellen/ledger --model-root .hellen/model \
+  serve --port 8767
+```
+
+`GET /api/v1/agent/sessions`, `GET /api/v1/agent/sessions/{id}/turns`,
+`POST /api/v1/agent/sessions/{id}/messages`, `GET /api/v1/agent/roles`,
+`GET /api/v1/agent/health`; заголовок `X-Agent-Api: 1`.
+
 ## Что умеет
 
 - `kind=role`/`kind=policy` в модели: схема осей, провенанс, ревизии;
@@ -34,11 +45,13 @@ frame: sha256:...
 - чат: user-turn → frame_id → agent-turn; в dynamic-сессии ledger пишет
   fallback-выжимку;
 - lease: запись только держателем, освобождается после цикла;
-- CLI: роли, политики, сессии, чат, история.
+- CLI: роли, политики, сессии, чат, история;
+- HTTP API для `AgentPanel`: сессии, история, send, роли; POST — только
+  сообщения, архив не пишется.
 
 ## Границы
 
-- `hellen-agent` **не знает UI**; HTTP для `AgentPanel` — следующий срез.
+- HTTP — локальный loopback, без auth/rate-limit; POST только к runtime.
 - Responder — `EchoResponder`; реальная модель/ACP — отдельный адаптер.
 - `frame_id` — первый срез (сессия, роль/ревизия, user-turn); полная сборка
   контекста — долг `hellen-ledger`.
