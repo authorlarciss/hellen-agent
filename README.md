@@ -96,13 +96,21 @@ HTTP: `POST /api/v1/agent/sessions/{id}/turns/{turn}/summary`,
 context get  --session <s>
 context set  --session <s> --mode dynamic --raw-tail 6
 context set  --session <s> --mode static
+
+line get     --session <s>
+line set     --session <s> --tip <turn>
+edit         --session <s> --turn <user_turn> --text "new"
+regenerate   --session <s> --turn <agent_turn>
 ```
 
 - `dynamic`: старые турны — agent-выжимки, последние `raw_tail` — сырые;
 - `static`: всё сырое, выжимки игнорируются;
 - переключение не ретроактивно: выжимки сохраняются, меняется только
   сборка prompt;
-- prompt берёт **текущую линию** турнов, а не все ветки.
+- prompt берёт **текущую линию** `line(tip)`, а не все ветки;
+- `edit` создаёт новую user-ветку с ответом, `regenerate` — новую
+  agent-ветку; старые турны остаются;
+- `line set` переключает tip, не переписывая историю.
 
 Автоматического суммаризатора и range summaries пока нет — следующий шаг.
 
@@ -131,7 +139,8 @@ context set  --session <s> --mode static
   `HttpResponder` (OpenAI-совместимый `/chat/completions`); рантайм не знает
   провайдера.
 - `frame_id` — первый срез (prompt из роли, пинов, эффектов, истории и
-  турна); per-turn выжимки уже входят, голова/окно — долг `hellen-ledger`.
+  турна); per-turn выжимки и текущая линия уже входят, range summaries —
+  следующий слой.
 - Нет policy по умолчанию: если правил нет — роль разрешена. Явный deny
   запрещает; approval действует только при создании сессии, `send` его не
   переспрашивает.
