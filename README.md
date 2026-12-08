@@ -29,9 +29,13 @@ frame: sha256:...
 HTTP для `AgentPanel`:
 
 ```bash
+HELLEN_AGENT_TOKEN=secret \
 python -m hellen_agent.main --ledger-root .hellen/ledger --model-root .hellen/model \
   serve --port 8767
 ```
+
+Без токена сервер слушает только loopback. Токен также можно передать
+`--token`; лимит — `--rate-limit` (60 req/min на клиента).
 
 CLI approvals:
 
@@ -46,7 +50,8 @@ optional `approval_id`), `GET /api/v1/agent/sessions/{id}/turns`,
 `POST /api/v1/agent/sessions/{id}/messages`, `GET /api/v1/agent/roles`,
 `GET /api/v1/agent/approvals`,
 `POST /api/v1/agent/approvals/{id}/approve|deny`,
-`GET /api/v1/agent/health`; заголовок `X-Agent-Api: 1`.
+`GET /api/v1/agent/health` (открыт); остальные — `X-Agent-Api: 1` и
+`Authorization: Bearer <token>`, если токен задан. Rate-limit — 429.
 
 ## Что умеет
 
@@ -64,7 +69,8 @@ optional `approval_id`), `GET /api/v1/agent/sessions/{id}/turns`,
 
 ## Границы
 
-- HTTP — локальный loopback, без auth/rate-limit; POST только к runtime.
+- HTTP: Bearer-токен (опционально для loopback, обязателен для non-loopback),
+  rate-limit 60/min; POST только к runtime.
 - Responder — `EchoResponder`; реальная модель/ACP — отдельный адаптер.
 - `frame_id` — первый срез (сессия, роль/ревизия, user-turn); полная сборка
   контекста — долг `hellen-ledger`.

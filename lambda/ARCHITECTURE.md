@@ -118,15 +118,19 @@ user-turn, ids истории. Это **не** полная сборка кон�
 - `GET /api/v1/agent/approvals`;
 - `POST /api/v1/agent/approvals/{id}/approve|deny`.
 
-Заголовок `X-Agent-Api: 1` обязателен. Ошибки: 400 bad request, 403
+Заголовок `X-Agent-Api: 1` обязателен; если задан токен, нужен
+`Authorization: Bearer <token>` (health открыт). Ошибки: 401 unauthorized,
+429 rate_limited, 400 bad request, 403
 policy_denied, 404 session/role_not_found, 409 approval_required/
 budget_exceeded. `http_server` запускает `asyncio.run` на запрос; runtime не
 держит loop-bound ресурсов. POST ограничен 1 МиБ; всё остальное — 405.
-Сервер слушает loopback; auth/rate-limit — следующий слой.
+Сервер без токена слушает только loopback; `host` не-loopback без токена —
+`ValueError`. Токен задаётся `--token`/`HELLEN_AGENT_TOKEN`; лимит —
+`--rate-limit` (60/min, fixed window per client IP, 429).
 
 ## Дальше
 
-- Auth/rate-limit для HTTP; сейчас loopback.
 - Реальный responder (ACP/модель), бюджеты токенов, полный контекст.
+- Стриминг/SSE, scopes/roles токена, persistent rate-limit.
 - Approval на каждый send/опасное действие, а не только на создание сессии.
 - Сборка контекста/`frame_id` в ledger, привязки, выжимки диапазона.
