@@ -12,7 +12,7 @@ from typing import Any
 from hellen_alphabet.psi.contracts.alpha import Actor
 from hellen_ledger.psi.contracts.alpha import Budget, ContextMode
 
-from hellen_agent.psi.contracts.alpha import PolicySpec, RoleSpec
+from hellen_agent.psi.contracts.alpha import ApprovalRequiredError, PolicySpec, RoleSpec
 from hellen_agent.psi.contracts.mu import __version__
 
 DEFAULT_LEDGER = Path(".hellen/ledger")
@@ -134,14 +134,18 @@ async def _run(namespace: argparse.Namespace, runtime_factory: RuntimeFactory) -
         print(f"{policy.id}\t{policy.address}\trev={policy.rev}")
         return 0
     if namespace.command == "session" and namespace.session_command == "create":
-        session = await runtime.create_session(
-            namespace.role,
-            cwd=namespace.cwd,
-            project=namespace.project,
-            context_mode=ContextMode(namespace.context_mode),
-            budget=Budget(turns=namespace.budget_turns, tokens_in=namespace.budget_tokens),
-            approval_id=namespace.approval,
-        )
+        try:
+            session = await runtime.create_session(
+                namespace.role,
+                cwd=namespace.cwd,
+                project=namespace.project,
+                context_mode=ContextMode(namespace.context_mode),
+                budget=Budget(turns=namespace.budget_turns, tokens_in=namespace.budget_tokens),
+                approval_id=namespace.approval,
+            )
+        except ApprovalRequiredError as error:
+            print(f"approval_required\t{error.approval_id}", file=sys.stderr)
+            return 3
         print(f"{session.id}\t{session.role}\trole_rev={session.role_rev}")
         return 0
     if namespace.command == "session" and namespace.session_command == "list":

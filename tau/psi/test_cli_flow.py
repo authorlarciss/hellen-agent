@@ -36,3 +36,43 @@ def test_cli_role_session_chat(tmp_path: Path, capsys: pytest.CaptureFixture[str
     history = capsys.readouterr().out
     assert history.count("user\t") == 1
     assert history.count("agent\t") == 1
+
+
+def test_cli_approval_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(args(tmp_path, "role", "add", "--id", "role-dev", "--model", "echo")) == 0
+    assert (
+        run(
+            args(
+                tmp_path,
+                "policy",
+                "add",
+                "--id",
+                "approval",
+                "--role",
+                "hellen://axis/entity/role-dev",
+                "--requires-approval",
+            )
+        )
+        == 0
+    )
+    assert run(args(tmp_path, "session", "create", "--role", "role-dev", "--cwd", "/work")) == 3
+    approval_id = capsys.readouterr().err.strip().split("\t")[1]
+    assert approval_id.startswith("approval_")
+
+    assert run(args(tmp_path, "approval", "approve", "--id", approval_id)) == 0
+    assert (
+        run(
+            args(
+                tmp_path,
+                "session",
+                "create",
+                "--role",
+                "role-dev",
+                "--cwd",
+                "/work",
+                "--approval",
+                approval_id,
+            )
+        )
+        == 0
+    )

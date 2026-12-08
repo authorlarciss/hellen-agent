@@ -33,22 +33,34 @@ python -m hellen_agent.main --ledger-root .hellen/ledger --model-root .hellen/mo
   serve --port 8767
 ```
 
-`GET /api/v1/agent/sessions`, `POST /api/v1/agent/sessions` (role/cwd),
-`GET /api/v1/agent/sessions/{id}/turns`,
+CLI approvals:
+
+```bash
+python -m hellen_agent.main ... approval list
+python -m hellen_agent.main ... approval approve --id approval_...
+python -m hellen_agent.main ... session create --role role-dev --cwd /work --approval approval_...
+```
+
+`GET /api/v1/agent/sessions`, `POST /api/v1/agent/sessions` (role/cwd,
+optional `approval_id`), `GET /api/v1/agent/sessions/{id}/turns`,
 `POST /api/v1/agent/sessions/{id}/messages`, `GET /api/v1/agent/roles`,
+`GET /api/v1/agent/approvals`,
+`POST /api/v1/agent/approvals/{id}/approve|deny`,
 `GET /api/v1/agent/health`; заголовок `X-Agent-Api: 1`.
 
 ## Что умеет
 
 - `kind=role`/`kind=policy` в модели: схема осей, провенанс, ревизии;
 - политика: явный deny сильнее allow, бюджет — минимум роли/политики/запроса;
+- approvals: `requires_approval` создаёт `kind=approval`; `409` отдаёт
+  `approval_id`, после approve сессия создаётся с этим id;
 - сессия: `role` — адрес `hellen://axis/entity/<id>`, `role_rev` — снимок;
 - чат: user-turn → frame_id → agent-turn; в dynamic-сессии ledger пишет
   fallback-выжимку;
 - lease: запись только держателем, освобождается после цикла;
 - CLI: роли, политики, сессии, чат, история;
-- HTTP API для `AgentPanel`: сессии (list/create), история, send, роли;
-  POST — только runtime, архив не пишется.
+- HTTP API для `AgentPanel`: сессии (list/create), история, send, роли,
+  approvals; POST — только runtime, архив не пишется.
 
 ## Границы
 
@@ -57,7 +69,8 @@ python -m hellen_agent.main --ledger-root .hellen/ledger --model-root .hellen/mo
 - `frame_id` — первый срез (сессия, роль/ревизия, user-turn); полная сборка
   контекста — долг `hellen-ledger`.
 - Нет policy по умолчанию: если правил нет — роль разрешена. Явный deny
-  запрещает; `requires_approval` пока поднимает ошибку, а не UI-approval.
+  запрещает; approval действует только при создании сессии, `send` его не
+  переспрашивает.
 - Нет бюджета токенов на входе: лимит токенов хранится, но responder его не
   считает.
 

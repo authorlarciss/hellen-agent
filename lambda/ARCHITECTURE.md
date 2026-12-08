@@ -18,7 +18,7 @@
 | Модуль | Роль |
 |---|---|
 | `alpha` | DTO: `RoleSpec`, `PolicySpec`, `PolicyDecision`, `ChatRequest/Result`, ошибки |
-| `beta` | правила: `RoleRepository`, `PolicyEngine`, `SessionService` |
+| `beta` | правила: `RoleRepository`, `PolicyEngine`, `ApprovalRepository`, `SessionService` |
 | `delta` | порты `ISessionLog`/`IResponder`, адаптер `LedgerSessionLog`, echo, резолвер |
 | `epsilon` | независимые сервисы (каркас) |
 | `gamma` | CLI |
@@ -72,6 +72,25 @@
 Падение responder'а оставляет user-turn и освобождает lease — это факт,
 а не транзакция. Полная компенсация/эффекты — долг ledger.
 
+## Approvals
+
+`ApprovalRepository` пишет `kind=approval`: `role`, `actor`, `cwd`, `project`,
+`context_mode`, `status` (`pending/approved/denied/consumed`), `requested_at`,
+`decided_at`, `decided_by`, `reason`.
+
+Поток:
+
+1. `create_session` при `requires_approval` ищет pending; если нет — создаёт
+   и поднимает `ApprovalRequiredError` с `approval_id`;
+2. HTTP отдаёт `409` с `approval_id`; UI/CLI показывает кнопку/команду;
+3. approve/deny меняет статус; approve — только из pending;
+4. повторный `create_session` с `approval_id` проверяет роль/cwd/проект/режим,
+   создаёт сессию и переводит approval в `consumed`;
+5. `send` approval не переспрашивает: сессия уже создана через gate.
+
+Approval — данные модели, не UI-состояние; список доступен через
+`GET /approvals`.
+
 ## `frame_id`
 
 `sha256:` от канонического JSON: версия, сессия, роль, `role_rev`, id/текст
@@ -91,10 +110,13 @@ user-turn, ids истории. Это **не** полная сборка кон�
 
 - `GET /api/v1/agent/health`;
 - `GET /api/v1/agent/sessions`;
-- `POST /api/v1/agent/sessions` (`role`, `cwd`, optional project/mode/budgets);
+- `POST /api/v1/agent/sessions` (`role`, `cwd`, optional project/mode/budgets/
+  `approval_id`);
 - `GET /api/v1/agent/sessions/{id}/turns`;
 - `POST /api/v1/agent/sessions/{id}/messages` (`{"text": "..."}`);
-- `GET /api/v1/agent/roles`.
+- `GET /api/v1/agent/roles`;
+- `GET /api/v1/agent/approvals`;
+- `POST /api/v1/agent/approvals/{id}/approve|deny`.
 
 Заголовок `X-Agent-Api: 1` обязателен. Ошибки: 400 bad request, 403
 policy_denied, 404 session/role_not_found, 409 approval_required/
@@ -105,5 +127,6 @@ budget_exceeded. `http_server` запускает `asyncio.run` на запро�
 ## Дальше
 
 - Auth/rate-limit для HTTP; сейчас loopback.
-- Реальный responder (ACP/модель), approvals, бюджеты токенов.
+- Реальный responder (ACP/модель), бюджеты токенов, полный контекст.
+- Approval на каждый send/опасное действие, а не только на создание сессии.
 - Сборка контекста/`frame_id` в ledger, привязки, выжимки диапазона.
