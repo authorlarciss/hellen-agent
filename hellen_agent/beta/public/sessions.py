@@ -11,10 +11,12 @@ from hellen_alphabet.psi.contracts.alpha import Actor, Address
 from hellen_ledger.psi.contracts.alpha import (
     Budget,
     ContextMode,
+    DynTurn,
     Session,
     SessionId,
     Turn,
     TurnAuthor,
+    TurnId,
     UnknownSessionError,
 )
 from hellen_ledger.psi.contracts.beta import active_pins, effects_from, turns_from
@@ -162,6 +164,7 @@ class SessionService:
         turns = turns_from(records, session_id)
         pins = active_pins(records, session_id)
         effects = effects_from(records, session_id)
+        dyn = await self._log.dyn(session_id)
         decision = await self._policy.decide(role, actor, session.budget)
         if not decision.allowed:
             raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
@@ -203,6 +206,7 @@ class SessionService:
                 user_turn,
                 pins=pins,
                 effects=effects,
+                dyn=dyn,
             )
             frame = frame_id(
                 session_id=str(session.id),
@@ -263,6 +267,7 @@ class SessionService:
         turns = turns_from(records, session_id)
         pins = active_pins(records, session_id)
         effects = effects_from(records, session_id)
+        dyn = await self._log.dyn(session_id)
         decision = await self._policy.decide(role, actor, session.budget)
         if not decision.allowed:
             raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
@@ -305,6 +310,7 @@ class SessionService:
                 user_turn,
                 pins=pins,
                 effects=effects,
+                dyn=dyn,
             )
             frame = frame_id(
                 session_id=str(session.id),
@@ -361,6 +367,43 @@ class SessionService:
             )
         finally:
             await self._log.release(session_id, client_id=client_id, now=self._clock())
+
+    async def write_summary(
+        self,
+        session_id: SessionId,
+        turn_id: TurnId,
+        text: str,
+    ) -> DynTurn:
+        """Записать agent-выжимку турна; static-сессия отвергается."""
+        try:
+            session = await self._log.session(session_id)
+        except UnknownSessionError as error:
+            raise SessionNotFoundError(f"session {session_id!r} not found") from error
+        if session.context_mode is ContextMode.STATIC:
+            raise ValueError("static session has no dynamic layer")
+        now = self._clock()
+        client_id = new_client_id()
+        await self._log.acquire(
+            session_id,
+            client_id=client_id,
+            host=self._host,
+            pid=self._pid,
+            ttl_seconds=self._lease_ttl,
+            now=now,
+        )
+        try:
+            return await self._log.write_dyn(
+                session_id,
+                at_turn=turn_id,
+                text=text,
+                client_id=client_id,
+                now=now,
+            )
+        finally:
+            await self._log.release(session_id, client_id=client_id, now=self._clock())
+
+    async def summaries(self, session_id: SessionId) -> tuple[DynTurn, ...]:
+        return await self._log.dyn(session_id)
 
     async def history(self, session_id: SessionId) -> tuple[Turn, ...]:
         try:

@@ -12,6 +12,7 @@ from hellen_ledger.psi.contracts.alpha import (
     Budget,
     ClientId,
     ContextMode,
+    DynTurn,
     Lease,
     LogRecord,
     Session,
@@ -65,6 +66,18 @@ class ISessionLog(Protocol):
         frame_id: str | None = None,
     ) -> Turn: ...
 
+    async def dyn(self, session_id: SessionId) -> tuple[DynTurn, ...]: ...
+
+    async def write_dyn(
+        self,
+        session_id: SessionId,
+        *,
+        at_turn: TurnId,
+        text: str,
+        client_id: ClientId,
+        now: datetime,
+    ) -> DynTurn: ...
+
     async def release(
         self,
         session_id: SessionId,
@@ -102,6 +115,10 @@ class IAgentRuntime(Protocol):
     ) -> AsyncIterator[StreamEvent]: ...
 
     async def list_roles(self) -> tuple[Entity, ...]: ...
+
+    async def write_summary(self, session_id: SessionId, turn_id: TurnId, text: str) -> DynTurn: ...
+
+    async def summaries(self, session_id: SessionId) -> tuple[DynTurn, ...]: ...
 
     async def list_approvals(self) -> tuple[Approval, ...]: ...
 

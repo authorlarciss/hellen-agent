@@ -7,6 +7,9 @@ from datetime import UTC, datetime
 from hellen_alphabet.psi.contracts.alpha import Actor, Kind, Provenance
 from hellen_axis.psi.contracts.alpha import CategoricalValue, Entity, EntityId, TextValue
 from hellen_ledger.psi.contracts.alpha import (
+    DynAuthor,
+    DynId,
+    DynTurn,
     Effect,
     EffectId,
     EffectKind,
@@ -81,6 +84,27 @@ def test_prompt_contains_role_history_and_current() -> None:
     assert prompt.startswith("HELLEN CONTEXT v1")
     assert "developer" in prompt
     assert "user: first" in prompt
+    summary = DynTurn(
+        id=DynId("d-1"),
+        session_id=session.id,
+        static_turn_id=TurnId("t-1"),
+        covers_from=1,
+        covers_to=1,
+        text="short first",
+        author=DynAuthor.AGENT,
+        created_at=NOW,
+    )
+    prompt = assemble_prompt(
+        session,
+        role,
+        history,
+        user,
+        pins=pins,
+        effects=effects,
+        dyn=(summary,),
+    )
+    assert "user [summary]: short first" in prompt
+    assert "user: first" not in prompt
     assert "pins:\n- remember this" in prompt
     assert "effects:\n- write src/a.py undo=git:abc" in prompt
     assert "current user:\ncurrent" in prompt

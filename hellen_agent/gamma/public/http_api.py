@@ -9,7 +9,15 @@ from typing import Any
 from hellen_alphabet.psi.contracts.alpha import Actor
 from hellen_axis.psi.contracts.alpha import Entity
 from hellen_axis.psi.contracts.iota import facet_to_data
-from hellen_ledger.psi.contracts.alpha import Budget, ContextMode, Session, SessionId, Turn
+from hellen_ledger.psi.contracts.alpha import (
+    Budget,
+    ContextMode,
+    DynTurn,
+    Session,
+    SessionId,
+    Turn,
+    TurnId,
+)
 
 from hellen_agent.psi.contracts.alpha import (
     AgentError,
@@ -34,6 +42,8 @@ ENDPOINTS = (
     f"{BASE}/sessions/{{id}}/turns",
     f"{BASE}/sessions/{{id}}/messages",
     f"{BASE}/sessions/{{id}}/messages/stream",
+    f"{BASE}/sessions/{{id}}/summaries",
+    f"{BASE}/sessions/{{id}}/turns/{{turn}}/summary",
     f"{BASE}/roles",
     f"{BASE}/approvals",
     f"{BASE}/approvals/{{id}}/approve",
@@ -51,6 +61,20 @@ class Response:
 
 def _error(status: int, code: str, message: str) -> Response:
     return Response(status=status, body={"error": {"code": code, "message": message}})
+
+
+def _dyn_data(dyn: DynTurn) -> dict[str, Any]:
+    return {
+        "id": str(dyn.id),
+        "session_id": str(dyn.session_id),
+        "static_turn_id": str(dyn.static_turn_id),
+        "covers_from": dyn.covers_from,
+        "covers_to": dyn.covers_to,
+        "text": dyn.text,
+        "author": dyn.author.value,
+        "created_at": dyn.created_at.isoformat(),
+        "supersedes": None if dyn.supersedes is None else str(dyn.supersedes),
+    }
 
 
 def _session_data(session: Session) -> dict[str, Any]:
@@ -158,6 +182,8 @@ class AgentApi:
             )
         except BudgetExceededError as error:
             return _error(409, "budget_exceeded", str(error))
+        except KeyError as error:
+            return _error(404, "not_found", str(error))
         except ValueError as error:
             return _error(400, "bad_request", str(error))
 
@@ -211,11 +237,40 @@ class AgentApi:
                         "turns": [_turn_data(turn) for turn in turns],
                     },
                 )
+            if method == "GET" and tail == "summaries":
+                summaries = await self.runtime.summaries(SessionId(session_id))
+                return Response(
+                    200,
+                    {
+                        "session_id": session_id,
+                        "summaries": [_dyn_data(summary) for summary in summaries],
+                    },
+                )
+            if method == "POST" and tail.startswith("turns/") and tail.endswith("/summary"):
+                turn_id = tail[len("turns/") : -len("/summary")]
+                if not turn_id:
+                    return _error(400, "bad_request", "missing turn id")
+                return await self._summary(session_id, turn_id, body)
             if method == "POST" and tail == "messages":
                 return await self._message(session_id, body)
             return _error(404, "not_found", "unknown session route")
 
         return _error(404, "not_found", "unknown route")
+
+    async def _summary(
+        self,
+        session_id: str,
+        turn_id: str,
+        body: dict[str, Any] | None,
+    ) -> Response:
+        if body is None or not isinstance(body.get("text"), str) or not body["text"].strip():
+            return _error(400, "bad_request", "text must be a non-empty string")
+        summary = await self.runtime.write_summary(
+            SessionId(session_id),
+            TurnId(turn_id),
+            body["text"],
+        )
+        return Response(200, {"summary": _dyn_data(summary)})
 
     async def _create_session(self, body: dict[str, Any] | None) -> Response:
         if body is None:

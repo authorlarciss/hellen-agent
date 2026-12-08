@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from hellen_alphabet.psi.contracts.alpha import Actor
-from hellen_ledger.psi.contracts.alpha import Budget, ContextMode
+from hellen_ledger.psi.contracts.alpha import Budget, ContextMode, SessionId, TurnId
 
 from hellen_agent.psi.contracts.alpha import ApprovalRequiredError, PolicySpec, RoleSpec
 from hellen_agent.psi.contracts.delta import AgentResolver, IResponder
@@ -80,6 +80,15 @@ def _parser() -> argparse.ArgumentParser:
 
     history = commands.add_parser("history", help="турны сессии")
     history.add_argument("--session", required=True)
+
+    summary = commands.add_parser("summary")
+    summary_commands = summary.add_subparsers(dest="summary_command", required=True)
+    summary_write = summary_commands.add_parser("write", help="agent-выжимка турна")
+    summary_write.add_argument("--session", required=True)
+    summary_write.add_argument("--turn", required=True)
+    summary_write.add_argument("--text", required=True)
+    summary_list = summary_commands.add_parser("list", help="активные выжимки")
+    summary_list.add_argument("--session", required=True)
 
     approval = commands.add_parser("approval")
     approval_commands = approval.add_subparsers(dest="approval_command", required=True)
@@ -217,8 +226,20 @@ async def _run(namespace: argparse.Namespace, runtime_factory: RuntimeFactory) -
         print(f"frame: {result.frame_id}")
         return 0
     if namespace.command == "history":
-        for turn in await runtime.history(namespace.session):
+        for turn in await runtime.history(SessionId(namespace.session)):
             print(f"{turn.author}\t{turn.id}\t{turn.text}")
+        return 0
+    if namespace.command == "summary" and namespace.summary_command == "write":
+        summary = await runtime.write_summary(
+            SessionId(namespace.session),
+            TurnId(namespace.turn),
+            namespace.text,
+        )
+        print(f"{summary.id}\t{summary.static_turn_id}\t{summary.text}")
+        return 0
+    if namespace.command == "summary" and namespace.summary_command == "list":
+        for summary in await runtime.summaries(SessionId(namespace.session)):
+            print(f"{summary.id}\t{summary.static_turn_id}\t{summary.text}")
         return 0
     if namespace.command == "approval" and namespace.approval_command == "list":
         for approval in await runtime.list_approvals():

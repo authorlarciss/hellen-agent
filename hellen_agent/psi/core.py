@@ -7,7 +7,15 @@ from dataclasses import dataclass
 
 from hellen_alphabet.psi.contracts.alpha import Actor
 from hellen_axis.psi.contracts.alpha import Entity
-from hellen_ledger.psi.contracts.alpha import Budget, ContextMode, Session, SessionId, Turn
+from hellen_ledger.psi.contracts.alpha import (
+    Budget,
+    ContextMode,
+    DynTurn,
+    Session,
+    SessionId,
+    Turn,
+    TurnId,
+)
 
 from hellen_agent.beta.public.approvals import ApprovalRepository
 from hellen_agent.beta.public.policy import PolicyEngine
@@ -87,6 +95,17 @@ class AgentRuntime:
     ) -> AsyncIterator[StreamEvent]:
         async for event in self.sessions.send_stream(session_id, text, actor=actor):
             yield event
+
+    async def write_summary(
+        self,
+        session_id: SessionId,
+        turn_id: TurnId,
+        text: str,
+    ) -> DynTurn:
+        return await self.sessions.write_summary(session_id, turn_id, text)
+
+    async def summaries(self, session_id: SessionId) -> tuple[DynTurn, ...]:
+        return await self.sessions.summaries(session_id)
 
     async def history(self, session_id: SessionId) -> tuple[Turn, ...]:
         return await self.sessions.history(session_id)

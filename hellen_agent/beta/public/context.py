@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from hellen_axis.psi.contracts.alpha import CategoricalValue, Entity, MeasurableValue, TextValue
-from hellen_ledger.psi.contracts.alpha import Effect, Pin, Session, Turn
+from hellen_ledger.psi.contracts.alpha import DynAuthor, DynTurn, Effect, Pin, Session, Turn
 
 
 def _text(entity: Entity, axis: str) -> str:
@@ -38,6 +38,7 @@ def assemble_prompt(
     user_turn: Turn,
     pins: tuple[Pin, ...] = (),
     effects: tuple[Effect, ...] = (),
+    dyn: tuple[DynTurn, ...] = (),
 ) -> str:
     """Детерминированный текст: роль, пины, эффекты, история, запрос."""
     lines = [
@@ -62,9 +63,16 @@ def assemble_prompt(
             suffix = " irreversible" if effect.irreversible else ""
             undo = f" undo={effect.undo_ref}" if effect.undo_ref else ""
             lines.append(f"- {effect.kind.value} {effect.path}{suffix}{undo}")
+    summaries = {
+        summary.static_turn_id: summary for summary in dyn if summary.author is DynAuthor.AGENT
+    }
     lines.append("history:")
     for turn in history:
-        lines.append(f"{turn.author.value}: {turn.text}")
+        summary = summaries.get(turn.id)
+        if summary is not None:
+            lines.append(f"{turn.author.value} [summary]: {summary.text}")
+        else:
+            lines.append(f"{turn.author.value}: {turn.text}")
     lines.extend(("current user:", user_turn.text))
     return "\n".join(lines)
 

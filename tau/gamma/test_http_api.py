@@ -125,3 +125,32 @@ async def test_approval_flow(tmp_path: Path) -> None:
     assert created.status == 201
     consumed = await api.handle("GET", "/api/v1/agent/approvals", "")
     assert consumed.body["approvals"][0]["status"] == "consumed"
+
+
+async def test_summary_routes(tmp_path: Path) -> None:
+    runtime = await build_runtime(tmp_path / "ledger", tmp_path / "model")
+    await runtime.put_role(RoleSpec(id="role-dev", model="echo"))
+    session = await runtime.create_session("role-dev", cwd="/work")
+    api = AgentApi(runtime)
+    message = await api.handle(
+        "POST", f"/api/v1/agent/sessions/{session.id}/messages", "", {"text": "hello"}
+    )
+    turn_id = message.body["user"]["id"]
+
+    written = await api.handle(
+        "POST",
+        f"/api/v1/agent/sessions/{session.id}/turns/{turn_id}/summary",
+        "",
+        {"text": "short hello"},
+    )
+    assert written.status == 200
+    assert written.body["summary"]["text"] == "short hello"
+
+    listed = await api.handle("GET", f"/api/v1/agent/sessions/{session.id}/summaries", "")
+    assert listed.status == 200
+    assert any(item["text"] == "short hello" for item in listed.body["summaries"])
+
+    bad = await api.handle(
+        "POST", f"/api/v1/agent/sessions/{session.id}/turns/missing/summary", "", {"text": "x"}
+    )
+    assert bad.status == 404

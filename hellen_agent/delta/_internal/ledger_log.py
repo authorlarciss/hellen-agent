@@ -6,6 +6,7 @@ from datetime import datetime
 
 from hellen_ledger.psi.contracts.alpha import (
     ClientId,
+    DynTurn,
     Lease,
     LogRecord,
     Session,
@@ -73,6 +74,26 @@ class LedgerSessionLog:
             client_id=client_id,
             parent_id=parent_id,
             frame_id=frame_id,
+        )
+
+    async def dyn(self, session_id: SessionId) -> tuple[DynTurn, ...]:
+        return await self._ledger.dyn(session_id)
+
+    async def write_dyn(
+        self,
+        session_id: SessionId,
+        *,
+        at_turn: TurnId,
+        text: str,
+        client_id: ClientId,
+        now: datetime,
+    ) -> DynTurn:
+        return await self._ledger.write_dyn(
+            session_id,
+            at_turn=at_turn,
+            text=text,
+            client_id=client_id,
+            now=now,
         )
 
     async def release(

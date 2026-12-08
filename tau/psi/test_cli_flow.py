@@ -76,3 +76,33 @@ def test_cli_approval_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
         )
         == 0
     )
+
+
+def test_cli_summary_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(args(tmp_path, "role", "add", "--id", "role-dev", "--model", "echo")) == 0
+    capsys.readouterr()
+    assert run(args(tmp_path, "session", "create", "--role", "role-dev", "--cwd", "/work")) == 0
+    session_id = capsys.readouterr().out.split("\t")[0]
+    assert run(args(tmp_path, "chat", "--session", session_id, "hello")) == 0
+    capsys.readouterr()
+    assert run(args(tmp_path, "history", "--session", session_id)) == 0
+    turn_id = capsys.readouterr().out.splitlines()[0].split("\t")[1]
+    assert (
+        run(
+            args(
+                tmp_path,
+                "summary",
+                "write",
+                "--session",
+                session_id,
+                "--turn",
+                turn_id,
+                "--text",
+                "short",
+            )
+        )
+        == 0
+    )
+    assert "short" in capsys.readouterr().out
+    assert run(args(tmp_path, "summary", "list", "--session", session_id)) == 0
+    assert "short" in capsys.readouterr().out
