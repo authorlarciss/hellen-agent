@@ -33,5 +33,17 @@ class AgentResolver:
 
         return CommandResponder(command=command, timeout=timeout, cwd=cwd)
 
+    def make_http_responder(
+        self,
+        url: str,
+        model: str,
+        *,
+        api_key: str | None = None,
+        timeout: float = 60.0,
+    ) -> IResponder:
+        from hellen_agent.delta._internal.http import HttpResponder
+
+        return HttpResponder(url=url, model=model, api_key=api_key, timeout=timeout)
+
 
 __all__ = ["AgentResolver"]

@@ -96,9 +96,22 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument("--token", default=os.environ.get("HELLEN_AGENT_TOKEN"))
     serve.add_argument("--rate-limit", type=int, default=60)
     serve.add_argument(
+        "--responder",
+        choices=("echo", "command", "http"),
+        default=None,
+        help="echo (по умолчанию), внешняя команда или HTTP",
+    )
+    serve.add_argument(
         "--responder-command",
         default=None,
         help="внешний responder: JSON stdin/stdout",
+    )
+    serve.add_argument("--responder-url", default=None, help="OpenAI-совместимый URL")
+    serve.add_argument("--responder-model", default=None, help="имя модели")
+    serve.add_argument(
+        "--responder-key",
+        default=os.environ.get("HELLEN_AGENT_MODEL_KEY"),
+        help="Bearer-ключ модели",
     )
     serve.add_argument("--responder-timeout", type=float, default=60.0)
     return parser
@@ -109,14 +122,38 @@ async def _run(namespace: argparse.Namespace, runtime_factory: RuntimeFactory) -
     namespace.model_root.mkdir(parents=True, exist_ok=True)
 
     responder: IResponder | None = None
-    if namespace.command == "serve" and namespace.responder_command:
-        parts = tuple(shlex.split(namespace.responder_command))
-        if not parts:
-            print("empty --responder-command", file=sys.stderr)
+    if namespace.command == "serve":
+        mode = namespace.responder
+        if mode is None:
+            mode = "command" if namespace.responder_command else "echo"
+        resolver = AgentResolver()
+        if mode == "command":
+            if not namespace.responder_command:
+                print("--responder command requires --responder-command", file=sys.stderr)
+                return 2
+            parts = tuple(shlex.split(namespace.responder_command))
+            if not parts:
+                print("empty --responder-command", file=sys.stderr)
+                return 2
+            responder = resolver.make_command_responder(parts, timeout=namespace.responder_timeout)
+        elif mode == "http":
+            if namespace.responder_command:
+                print("--responder http conflicts with --responder-command", file=sys.stderr)
+                return 2
+            if not namespace.responder_url or not namespace.responder_model:
+                print(
+                    "--responder http requires --responder-url/--responder-model", file=sys.stderr
+                )
+                return 2
+            responder = resolver.make_http_responder(
+                namespace.responder_url,
+                namespace.responder_model,
+                api_key=namespace.responder_key,
+                timeout=namespace.responder_timeout,
+            )
+        elif namespace.responder_command:
+            print("--responder echo conflicts with --responder-command", file=sys.stderr)
             return 2
-        responder = AgentResolver().make_command_responder(
-            parts, timeout=namespace.responder_timeout
-        )
     runtime = await runtime_factory(namespace.ledger_root, namespace.model_root, responder)
 
     if namespace.command == "role" and namespace.role_command == "add":
