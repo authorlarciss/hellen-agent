@@ -101,6 +101,8 @@ line get     --session <s>
 line set     --session <s> --tip <turn>
 edit         --session <s> --turn <user_turn> --text "new"
 regenerate   --session <s> --turn <agent_turn>
+range-summary create --session <s> --turns <id,id> --ratio 0.3
+range-summary list   --session <s>
 ```
 
 - `dynamic`: старые турны — agent-выжимки, последние `raw_tail` — сырые;
@@ -112,7 +114,10 @@ regenerate   --session <s> --turn <agent_turn>
   agent-ветку; старые турны остаются;
 - `line set` переключает tip, не переписывая историю.
 
-Автоматического суммаризатора и range summaries пока нет — следующий шаг.
+Range summary: выбранный непрерывный диапазон в текущей линии сжимается
+отдельным вызовом; turn не пишется, результат — `Summary` с snapshot.
+Prompt заменяет диапазон на `[range summary]`. Автоматического
+суммаризатора и UI-выбора пока нет.
 
 ## Что умеет
 

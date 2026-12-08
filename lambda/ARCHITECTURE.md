@@ -122,9 +122,25 @@ Prompt собирается по `line(turns)` — текущей линейно
 создаёт новую agent-ветку под тем же user-turn. Обе операции append-only,
 старые ветки остаются; tip переключается.
 
-`line set` меняет tip без переписывания истории. Range summaries будут
-выбираться только в текущей `line(tip)`; snapshot — `tip`/`line_hash`.
-Автоматический суммаризатор — отдельный долг.
+`line set` меняет tip без переписывания истории.
+
+## Range summaries
+
+`SummaryRepository` (`kind=summary`) хранит выжимку отдельно от турнов:
+`turns`, `tip`, `line_hash`, `context_mode`, `frame_id`, `ratio`, `text`.
+`RangeSummaryService`:
+
+1. берёт текущую `line(tip)`;
+2. требует непрерывный диапазон TurnId;
+3. считает target chars/tokens из `ratio`;
+4. строит prompt с `[[SELECTED START/END]]` и инструкцией;
+5. вызывает responder, но **не** пишет turn;
+6. сохраняет `Summary` со snapshot префикса до последнего выбранного turn.
+
+`assemble_prompt` заменяет диапазон на `[range summary]`, если snapshot
+совпадает с префиксом текущей линии; новые turn-ы после диапазона не
+инвалидируют, смена ветки/правка — да. Range summary приоритетнее dyn.
+Автоматический суммаризатор и UI-выбор диапазона — следующие.
 
 ## Usage и бюджет
 
