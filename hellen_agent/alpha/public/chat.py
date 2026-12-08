@@ -16,6 +16,7 @@ class ChatRequest:
     user_turn: Turn
     role: Entity
     history: tuple[Turn, ...] = ()
+    prompt: str = ""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "history", tuple(self.history))

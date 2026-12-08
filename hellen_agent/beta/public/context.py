@@ -1,0 +1,61 @@
+"""Сборка prompt и отпечатка контекста для responder'а.
+
+Это первый срез: роль, история и текущий турн в детерминированном тексте.
+Полная сборка из ledger (голова/окно/эффекты/пины) — отдельный долг.
+"""
+
+from __future__ import annotations
+
+from hellen_axis.psi.contracts.alpha import CategoricalValue, Entity, MeasurableValue, TextValue
+from hellen_ledger.psi.contracts.alpha import Session, Turn
+
+
+def _text(entity: Entity, axis: str) -> str:
+    values = entity.facets.get(axis, ())
+    if not values:
+        return ""
+    value = values[0]
+    return value.value if isinstance(value, TextValue) else ""
+
+
+def _tools(entity: Entity) -> str:
+    values = entity.facets.get("tool", ())
+    return ", ".join(value.value for value in values if isinstance(value, CategoricalValue))
+
+
+def _number(entity: Entity, axis: str) -> str:
+    values = entity.facets.get(axis, ())
+    if not values:
+        return ""
+    value = values[0]
+    return str(int(value.value)) if isinstance(value, MeasurableValue) else ""
+
+
+def assemble_prompt(
+    session: Session,
+    role: Entity,
+    history: tuple[Turn, ...],
+    user_turn: Turn,
+) -> str:
+    """Детерминированный текст: шапка роли, история, текущий запрос."""
+    lines = [
+        "HELLEN CONTEXT v1",
+        f"session: {session.id}",
+        f"role: {role.address}",
+        f"role_rev: {session.role_rev if session.role_rev is not None else '-'}",
+        f"cwd: {session.cwd}",
+        f"project: {session.project or '-'}",
+        f"model: {_text(role, 'model') or '-'}",
+        f"tools: {_tools(role) or '-'}",
+        f"max_depth: {_number(role, 'max_depth') or '-'}",
+        "persona:",
+        _text(role, "persona") or "-",
+        "history:",
+    ]
+    for turn in history:
+        lines.append(f"{turn.author.value}: {turn.text}")
+    lines.extend(("current user:", user_turn.text))
+    return "\n".join(lines)
+
+
+__all__ = ["assemble_prompt"]

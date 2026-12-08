@@ -21,6 +21,7 @@ from hellen_ledger.psi.contracts.beta import turns_from
 from hellen_ledger.psi.contracts.iota import new_client_id, new_session_id
 
 from hellen_agent.beta.public.approvals import ApprovalRepository
+from hellen_agent.beta.public.context import assemble_prompt
 from hellen_agent.beta.public.policy import PolicyEngine
 from hellen_agent.beta.public.roles import RoleRepository
 from hellen_agent.psi.contracts.alpha import (
@@ -182,6 +183,7 @@ class SessionService:
                 client_id=client_id,
                 parent_id=parent,
             )
+            prompt = assemble_prompt(session, role, turns, user_turn)
             frame = frame_id(
                 session_id=str(session.id),
                 role=session.role,
@@ -189,8 +191,15 @@ class SessionService:
                 user_turn_id=str(user_turn.id),
                 user_text=user_turn.text,
                 history_ids=tuple(str(turn.id) for turn in turns),
+                prompt=prompt,
             )
-            request = ChatRequest(session=session, user_turn=user_turn, role=role, history=turns)
+            request = ChatRequest(
+                session=session,
+                user_turn=user_turn,
+                role=role,
+                history=turns,
+                prompt=prompt,
+            )
             reply = await self._responder.respond(request)
             agent_turn = await self._log.append_turn(
                 session_id,

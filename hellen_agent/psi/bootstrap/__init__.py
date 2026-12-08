@@ -57,8 +57,12 @@ async def build_runtime(
 def run(argv: list[str] | None = None) -> int:
     """Запустить CLI через композиционный корень."""
 
-    async def factory(ledger_root: Path, model_root: Path) -> AgentRuntime:
-        return await build_runtime(ledger_root, model_root)
+    async def factory(
+        ledger_root: Path,
+        model_root: Path,
+        responder: IResponder | None = None,
+    ) -> AgentRuntime:
+        return await build_runtime(ledger_root, model_root, responder=responder)
 
     return _cli_main(argv, runtime_factory=factory)
 

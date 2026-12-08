@@ -57,6 +57,12 @@ class BudgetExceededError(AgentError):
     code = ErrorCode.BUDGET_EXCEEDED
 
 
+class ResponderError(AgentError):
+    """Responder не дал валидный ответ."""
+
+    code = ErrorCode.RESPONDER
+
+
 class RoleStoreError(AgentError):
     """Модель отвергла объект роли/политики."""
 
@@ -71,5 +77,6 @@ __all__ = [
     "PolicyDeniedError",
     "RoleNotFoundError",
     "SessionNotFoundError",
+    "ResponderError",
     "RoleStoreError",
 ]

@@ -11,8 +11,10 @@ from hellen_agent.beta.public import ApprovalRepository as ApprovalRepository
 from hellen_agent.beta.public import PolicyEngine as PolicyEngine
 from hellen_agent.beta.public import RoleRepository as RoleRepository
 from hellen_agent.beta.public import SessionService as SessionService
+from hellen_agent.beta.public import assemble_prompt as assemble_prompt
 
 __all__ = [
+    "assemble_prompt",
     "APPROVAL_AXES",
     "KIND_APPROVAL",
     "ApprovalRepository",

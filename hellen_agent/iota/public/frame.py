@@ -19,6 +19,7 @@ def frame_id(
     user_turn_id: str,
     user_text: str,
     history_ids: tuple[str, ...] = (),
+    prompt: str | None = None,
     version: int = 1,
 ) -> str:
     """Детерминированный отпечаток; одинаковый вход — одинаковый id."""
@@ -30,6 +31,7 @@ def frame_id(
         "user_turn": user_turn_id,
         "user_text": user_text,
         "history": list(history_ids),
+        "prompt": prompt,
     }
     canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()

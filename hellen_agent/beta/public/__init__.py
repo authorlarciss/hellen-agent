@@ -5,6 +5,7 @@ from __future__ import annotations
 from hellen_agent.beta.public.approvals import APPROVAL_AXES as APPROVAL_AXES
 from hellen_agent.beta.public.approvals import KIND_APPROVAL as KIND_APPROVAL
 from hellen_agent.beta.public.approvals import ApprovalRepository as ApprovalRepository
+from hellen_agent.beta.public.context import assemble_prompt as assemble_prompt
 from hellen_agent.beta.public.policy import PolicyEngine as PolicyEngine
 from hellen_agent.beta.public.roles import KIND_POLICY as KIND_POLICY
 from hellen_agent.beta.public.roles import KIND_ROLE as KIND_ROLE
@@ -15,6 +16,7 @@ from hellen_agent.beta.public.roles import RoleRepository as RoleRepository
 from hellen_agent.beta.public.sessions import SessionService as SessionService
 
 __all__ = [
+    "assemble_prompt",
     "APPROVAL_AXES",
     "KIND_APPROVAL",
     "ApprovalRepository",

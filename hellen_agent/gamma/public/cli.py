@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
+import shlex
 import sys
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -14,13 +15,14 @@ from hellen_alphabet.psi.contracts.alpha import Actor
 from hellen_ledger.psi.contracts.alpha import Budget, ContextMode
 
 from hellen_agent.psi.contracts.alpha import ApprovalRequiredError, PolicySpec, RoleSpec
+from hellen_agent.psi.contracts.delta import AgentResolver, IResponder
 from hellen_agent.psi.contracts.mu import __version__
 
 DEFAULT_LEDGER = Path(".hellen/ledger")
 DEFAULT_MODEL = Path(".hellen/model")
 
 #: Сборщик рантайма передаёт композиционный корень (`psi`), а не CLI.
-RuntimeFactory = Callable[[Path, Path], Awaitable[Any]]
+RuntimeFactory = Callable[[Path, Path, IResponder | None], Awaitable[Any]]
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -93,13 +95,29 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=int, default=8767)
     serve.add_argument("--token", default=os.environ.get("HELLEN_AGENT_TOKEN"))
     serve.add_argument("--rate-limit", type=int, default=60)
+    serve.add_argument(
+        "--responder-command",
+        default=None,
+        help="внешний responder: JSON stdin/stdout",
+    )
+    serve.add_argument("--responder-timeout", type=float, default=60.0)
     return parser
 
 
 async def _run(namespace: argparse.Namespace, runtime_factory: RuntimeFactory) -> int:
     namespace.ledger_root.mkdir(parents=True, exist_ok=True)
     namespace.model_root.mkdir(parents=True, exist_ok=True)
-    runtime = await runtime_factory(namespace.ledger_root, namespace.model_root)
+
+    responder: IResponder | None = None
+    if namespace.command == "serve" and namespace.responder_command:
+        parts = tuple(shlex.split(namespace.responder_command))
+        if not parts:
+            print("empty --responder-command", file=sys.stderr)
+            return 2
+        responder = AgentResolver().make_command_responder(
+            parts, timeout=namespace.responder_timeout
+        )
+    runtime = await runtime_factory(namespace.ledger_root, namespace.model_root, responder)
 
     if namespace.command == "role" and namespace.role_command == "add":
         role = await runtime.put_role(
