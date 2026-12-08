@@ -91,6 +91,21 @@
 Approval — данные модели, не UI-состояние; список доступен через
 `GET /approvals`.
 
+## Usage и бюджет
+
+`TokenUsage` (prompt/completion/total) идёт из responder'а:
+
+- HTTP — `usage` в JSON и в финальном SSE-чанке;
+- command — опциональное `usage` в JSON;
+- echo — без usage.
+
+`UsageRepository` пишет `kind=usage`: session, turn, токены, время. Перед
+send/stream считается сумма по сессии; если `session.budget.tokens_in`
+исчерпан — `BudgetExceededError`. После ответа usage записывается; один
+турн может пересечь границу, следующий блокируется.
+
+`ChatResult.usage` и SSE `done.usage` отдают цифры клиенту.
+
 ## Prompt и responder
 
 `assemble_prompt` (beta) строит детерминированный текст: шапка роли
@@ -168,7 +183,8 @@ budget_exceeded. `http_server` запускает `asyncio.run` на запро�
 
 ## Дальше
 
-- ACP responder и usage/бюджеты; HTTP SSE уже есть, command — один кусок.
+- ACP responder; HTTP SSE и usage уже есть, command — один кусок.
+- Точный pre-count токенов (сейчас бюджет проверяется по факту прошлых турнов).
 - Бюджеты токенов (`usage`), полный контекст из ledger, scopes/roles
   токена, persistent rate-limit.
 - Approval на каждый send/опасное действие, а не только на создание сессии.

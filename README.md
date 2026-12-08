@@ -78,9 +78,11 @@ optional `approval_id`), `GET /api/v1/agent/sessions/{id}/turns`,
 - политика: явный deny сильнее allow, бюджет — минимум роли/политики/запроса;
 - approvals: `requires_approval` создаёт `kind=approval`; `409` отдаёт
   `approval_id`, после approve сессия создаётся с этим id;
+- usage: `kind=usage` пишет prompt/completion/total по турнам; бюджет
+  `tokens_in` проверяется перед send/stream и суммируется по сессии;
 - сессия: `role` — адрес `hellen://axis/entity/<id>`, `role_rev` — снимок;
-- чат: user-turn → prompt/`frame_id` → agent-turn; в dynamic-сессии ledger
-  пишет fallback-выжимку;
+- чат: user-turn → prompt/`frame_id` → agent-turn; usage пишется в модель;
+  в dynamic-сессии ledger пишет fallback-выжимку;
 - стриминг: SSE `user` → `delta*` → `done`; lease держится до `done`;
 - lease: запись только держателем, освобождается после цикла;
 - CLI: роли, политики, сессии, чат, история;
