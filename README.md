@@ -73,6 +73,26 @@ optional `approval_id`), `GET /api/v1/agent/sessions/{id}/turns`,
 `GET /api/v1/agent/health` (открыт); остальные — `X-Agent-Api: 1` и
 `Authorization: Bearer <token>`, если токен задан. Rate-limit — 429.
 
+## Динамический контекст
+
+Статическая история не затирается: каждый турн остаётся в ledger. Агент
+может записать **выжимку турна** (`DynTurn`) — новую запись с `supersedes`,
+а не правку старой. На следующем шаге prompt берёт `[summary]` вместо
+исходного текста этого турна; остальные турны остаются как есть. Fallback-
+выжимка ledger (1:1) для prompt не используется — пока agent-выжимки нет,
+виден исходный турн.
+
+```bash
+python -m hellen_agent.main ... summary write --session <s> --turn <t> --text "кратко"
+python -m hellen_agent.main ... summary list --session <s>
+```
+
+HTTP: `POST /api/v1/agent/sessions/{id}/turns/{turn}/summary`,
+`GET /api/v1/agent/sessions/{id}/summaries`.
+
+Это per-turn слой. Автоматической суммаризации и окна «свежие сырые +
+старые выжимки» пока нет — следующий шаг.
+
 ## Что умеет
 
 - `kind=role`/`kind=policy` в модели: схема осей, провенанс, ревизии;
@@ -98,7 +118,7 @@ optional `approval_id`), `GET /api/v1/agent/sessions/{id}/turns`,
   `HttpResponder` (OpenAI-совместимый `/chat/completions`); рантайм не знает
   провайдера.
 - `frame_id` — первый срез (prompt из роли, пинов, эффектов, истории и
-  турна); голова/окно/сжатие — долг `hellen-ledger`.
+  турна); per-turn выжимки уже входят, голова/окно — долг `hellen-ledger`.
 - Нет policy по умолчанию: если правил нет — роль разрешена. Явный deny
   запрещает; approval действует только при создании сессии, `send` его не
   переспрашивает.

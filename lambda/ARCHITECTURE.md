@@ -91,6 +91,26 @@
 Approval — данные модели, не UI-состояние; список доступен через
 `GET /approvals`.
 
+## Динамический контекст
+
+`DynTurn` — выжимка одного статического турна. Запись append-only:
+`write_dyn` создаёт новую запись с `supersedes`, старый турн не меняется.
+`assemble_prompt` строит карту `static_turn_id → active dyn` **только для
+author=AGENT**; fallback-выжимки ledger игнорируются, чтобы не подменять
+сырой текст усечённой копией.
+
+Prompt-строка: `user [summary]: ...` вместо `user: ...`; остальные турны
+остаются сырыми. `frame_id` считается по prompt, поэтому выжимка меняет
+отпечаток.
+
+`SessionService.write_summary` берёт lease, пишет dyn, отпускает. CLI:
+`summary write/list`; HTTP: `POST .../turns/{turn}/summary`,
+`GET .../summaries`.
+
+Пока это per-turn слой, без автоматического суммаризатора и без окна
+«свежие сырые + старые выжимки». Range summaries (`Summary`) — отдельный
+долг.
+
 ## Usage и бюджет
 
 `TokenUsage` (prompt/completion/total) идёт из responder'а:
@@ -187,7 +207,8 @@ budget_exceeded. `http_server` запускает `asyncio.run` на запро�
 ## Дальше
 
 - ACP responder; HTTP SSE и usage уже есть, command — один кусок.
-- Точный pre-count токенов (сейчас бюджет проверяется по факту прошлых турнов).
+- Автоматический суммаризатор и окно «свежие сырые + старые выжимки».
+- Range summaries/сжатие диапазона; точный pre-count токенов.
 - Бюджеты токенов (`usage`), полный контекст из ledger, scopes/roles
   токена, persistent rate-limit.
 - Approval на каждый send/опасное действие, а не только на создание сессии.
