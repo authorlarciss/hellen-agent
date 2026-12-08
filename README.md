@@ -32,10 +32,22 @@ HTTP для `AgentPanel`:
 HELLEN_AGENT_TOKEN=secret \
 python -m hellen_agent.main --ledger-root .hellen/ledger --model-root .hellen/model \
   serve --port 8767
+
+# внешний responder вместо echo
+python -m hellen_agent.main ... serve --responder-command "python my_responder.py"
 ```
 
 Без токена сервер слушает только loopback. Токен также можно передать
 `--token`; лимит — `--rate-limit` (60 req/min на клиента).
+
+`--responder-command` получает JSON в stdin:
+
+```json
+{"version":1,"prompt":"HELLEN CONTEXT v1\n...","session":"s_...","user":{"id":"t_...","text":"hello"},"role":{"id":"role-dev","address":"hellen://axis/entity/role-dev"},"history":[]}
+```
+
+и обязан вернуть `{"text": "..."}`. Промпт детерминирован: роль, персона,
+инструменты, история, текущий турн; `frame_id` считается по нему.
 
 CLI approvals:
 
@@ -60,8 +72,8 @@ optional `approval_id`), `GET /api/v1/agent/sessions/{id}/turns`,
 - approvals: `requires_approval` создаёт `kind=approval`; `409` отдаёт
   `approval_id`, после approve сессия создаётся с этим id;
 - сессия: `role` — адрес `hellen://axis/entity/<id>`, `role_rev` — снимок;
-- чат: user-turn → frame_id → agent-turn; в dynamic-сессии ledger пишет
-  fallback-выжимку;
+- чат: user-turn → prompt/`frame_id` → agent-turn; в dynamic-сессии ledger
+  пишет fallback-выжимку;
 - lease: запись только держателем, освобождается после цикла;
 - CLI: роли, политики, сессии, чат, история;
 - HTTP API для `AgentPanel`: сессии (list/create), история, send, роли,
@@ -71,9 +83,10 @@ optional `approval_id`), `GET /api/v1/agent/sessions/{id}/turns`,
 
 - HTTP: Bearer-токен (опционально для loopback, обязателен для non-loopback),
   rate-limit 60/min; POST только к runtime.
-- Responder — `EchoResponder`; реальная модель/ACP — отдельный адаптер.
-- `frame_id` — первый срез (сессия, роль/ревизия, user-turn); полная сборка
-  контекста — долг `hellen-ledger`.
+- Responder — `EchoResponder` или `CommandResponder` (внешний процесс);
+  реальная модель/ACP — за командой, рантайм её не знает.
+- `frame_id` — первый срез (prompt из роли/истории/турна); полная сборка
+  контекста из ledger (голова/окно/эффекты/пины) — долг `hellen-ledger`.
 - Нет policy по умолчанию: если правил нет — роль разрешена. Явный deny
   запрещает; approval действует только при создании сессии, `send` его не
   переспрашивает.

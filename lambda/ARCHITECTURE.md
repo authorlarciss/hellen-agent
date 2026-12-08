@@ -19,7 +19,7 @@
 |---|---|
 | `alpha` | DTO: `RoleSpec`, `PolicySpec`, `PolicyDecision`, `ChatRequest/Result`, ошибки |
 | `beta` | правила: `RoleRepository`, `PolicyEngine`, `ApprovalRepository`, `SessionService` |
-| `delta` | порты `ISessionLog`/`IResponder`, адаптер `LedgerSessionLog`, echo, резолвер |
+| `delta` | порты `ISessionLog`/`IResponder`, `LedgerSessionLog`, echo/command, резолвер |
 | `epsilon` | независимые сервисы (каркас) |
 | `gamma` | CLI |
 | `iota` | `frame_id` |
@@ -91,11 +91,27 @@
 Approval — данные модели, не UI-состояние; список доступен через
 `GET /approvals`.
 
+## Prompt и responder
+
+`assemble_prompt` (beta) строит детерминированный текст: шапка роли
+(адрес/ревизия, cwd/project, model/tools/max_depth, persona), история
+турнов, текущий user-turn. `frame_id` включает prompt, а не только id.
+
+`IResponder` — сменный порт:
+
+- `EchoResponder` — `echo: <text>`, для тестов;
+- `CommandResponder` — внешний процесс: JSON `{version, prompt, session,
+  user, role, history}` в stdin, `{"text": "..."}` из stdout, timeout,
+  stderr в `ResponderError`.
+
+`serve --responder-command` собирает команду через `AgentResolver`; CLI не
+импортирует `_internal`. Команда задана конфигом и считается доверенной.
+
 ## `frame_id`
 
-`sha256:` от канонического JSON: версия, сессия, роль, `role_rev`, id/текст
-user-turn, ids истории. Это **не** полная сборка контекста: голова/окно/
-эффекты и байт-стабильность — долг `hellen-ledger` ADR о `frame_id`.
+`sha256:` от канонического JSON: версия, сессия, роль, `role_rev`,
+id/текст user-turn, ids истории и **prompt**. Это первый срез: голова/окно/
+эффекты/пины и байт-стабильность — долг `hellen-ledger` ADR о `frame_id`.
 
 ## CLI
 
@@ -130,7 +146,8 @@ budget_exceeded. `http_server` запускает `asyncio.run` на запро�
 
 ## Дальше
 
-- Реальный responder (ACP/модель), бюджеты токенов, полный контекст.
-- Стриминг/SSE, scopes/roles токена, persistent rate-limit.
+- Реальный HTTP/ACP responder и стриминг; текущий — внешняя команда.
+- Бюджеты токенов, полный контекст из ledger, scopes/roles токена,
+  persistent rate-limit.
 - Approval на каждый send/опасное действие, а не только на создание сессии.
 - Сборка контекста/`frame_id` в ledger, привязки, выжимки диапазона.
