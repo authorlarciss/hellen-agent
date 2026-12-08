@@ -53,7 +53,8 @@ python -m hellen_agent.main ... serve --responder http \
 ```
 
 и обязан вернуть `{"text": "..."}`. Промпт детерминирован: роль, персона,
-инструменты, история, текущий турн; `frame_id` считается по нему.
+инструменты, активные пины, эффекты, история, текущий турн; `frame_id`
+считается по нему.
 
 CLI approvals:
 
@@ -96,8 +97,8 @@ optional `approval_id`), `GET /api/v1/agent/sessions/{id}/turns`,
 - Responder — `EchoResponder`, `CommandResponder` (внешний процесс) или
   `HttpResponder` (OpenAI-совместимый `/chat/completions`); рантайм не знает
   провайдера.
-- `frame_id` — первый срез (prompt из роли/истории/турна); полная сборка
-  контекста из ledger (голова/окно/эффекты/пины) — долг `hellen-ledger`.
+- `frame_id` — первый срез (prompt из роли, пинов, эффектов, истории и
+  турна); голова/окно/сжатие — долг `hellen-ledger`.
 - Нет policy по умолчанию: если правил нет — роль разрешена. Явный deny
   запрещает; approval действует только при создании сессии, `send` его не
   переспрашивает.

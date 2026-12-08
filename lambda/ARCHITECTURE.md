@@ -109,8 +109,10 @@ send/stream считается сумма по сессии; если `session.b
 ## Prompt и responder
 
 `assemble_prompt` (beta) строит детерминированный текст: шапка роли
-(адрес/ревизия, cwd/project, model/tools/max_depth, persona), история
-турнов, текущий user-turn. `frame_id` включает prompt, а не только id.
+(адрес/ревизия, cwd/project, model/tools/max_depth, persona), активные пины,
+эффекты (kind/path/undo), история турнов, текущий user-turn. Пины/эффекты
+читаются из тех же ledger records (`active_pins`/`effects_from`).
+`frame_id` включает prompt, а не только id.
 
 `IResponder` — сменный порт:
 
@@ -129,8 +131,9 @@ send/stream считается сумма по сессии; если `session.b
 ## `frame_id`
 
 `sha256:` от канонического JSON: версия, сессия, роль, `role_rev`,
-id/текст user-turn, ids истории и **prompt**. Это первый срез: голова/окно/
-эффекты/пины и байт-стабильность — долг `hellen-ledger` ADR о `frame_id`.
+id/текст user-turn, ids истории и **prompt** (включая пины/эффекты). Это
+первый срез: голова/окно/байт-стабильность — долг `hellen-ledger` ADR о
+`frame_id`.
 
 ## CLI
 
