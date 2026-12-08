@@ -35,6 +35,12 @@ python -m hellen_agent.main --ledger-root .hellen/ledger --model-root .hellen/mo
 
 # внешний responder вместо echo
 python -m hellen_agent.main ... serve --responder-command "python my_responder.py"
+
+# OpenAI-совместимый HTTP
+HELLEN_AGENT_MODEL_KEY=... \
+python -m hellen_agent.main ... serve --responder http \
+  --responder-url https://api.example/v1/chat/completions \
+  --responder-model my-model
 ```
 
 Без токена сервер слушает только loopback. Токен также можно передать
@@ -83,8 +89,9 @@ optional `approval_id`), `GET /api/v1/agent/sessions/{id}/turns`,
 
 - HTTP: Bearer-токен (опционально для loopback, обязателен для non-loopback),
   rate-limit 60/min; POST только к runtime.
-- Responder — `EchoResponder` или `CommandResponder` (внешний процесс);
-  реальная модель/ACP — за командой, рантайм её не знает.
+- Responder — `EchoResponder`, `CommandResponder` (внешний процесс) или
+  `HttpResponder` (OpenAI-совместимый `/chat/completions`); рантайм не знает
+  провайдера.
 - `frame_id` — первый срез (prompt из роли/истории/турна); полная сборка
   контекста из ledger (голова/окно/эффекты/пины) — долг `hellen-ledger`.
 - Нет policy по умолчанию: если правил нет — роль разрешена. Явный deny

@@ -102,10 +102,14 @@ Approval — данные модели, не UI-состояние; список
 - `EchoResponder` — `echo: <text>`, для тестов;
 - `CommandResponder` — внешний процесс: JSON `{version, prompt, session,
   user, role, history}` в stdin, `{"text": "..."}` из stdout, timeout,
-  stderr в `ResponderError`.
+  stderr в `ResponderError`;
+- `HttpResponder` — POST в OpenAI-совместимый `/chat/completions`: prompt
+  одним user-сообщением, `model`, optional `Authorization: Bearer`,
+  timeout; ответ `choices[0].message.content`, ошибки в `ResponderError`.
 
-`serve --responder-command` собирает команду через `AgentResolver`; CLI не
-импортирует `_internal`. Команда задана конфигом и считается доверенной.
+`serve --responder-command` и `--responder http` собирают адаптер через
+`AgentResolver`; CLI не импортирует `_internal`. Команда/URL — конфиг и
+считаются доверенными; ключ не логируется.
 
 ## `frame_id`
 
@@ -146,8 +150,8 @@ budget_exceeded. `http_server` запускает `asyncio.run` на запро�
 
 ## Дальше
 
-- Реальный HTTP/ACP responder и стриминг; текущий — внешняя команда.
-- Бюджеты токенов, полный контекст из ledger, scopes/roles токена,
-  persistent rate-limit.
+- ACP responder и стриминг; HTTP/command уже есть.
+- Бюджеты токенов (`usage`), полный контекст из ledger, scopes/roles
+  токена, persistent rate-limit.
 - Approval на каждый send/опасное действие, а не только на создание сессии.
 - Сборка контекста/`frame_id` в ledger, привязки, выжимки диапазона.
