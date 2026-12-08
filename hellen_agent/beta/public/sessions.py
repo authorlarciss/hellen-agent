@@ -145,19 +145,78 @@ class SessionService:
         *,
         actor: Actor = Actor.USER,
     ) -> ChatResult:
-        """Собрать поток целиком; для HTTP без SSE."""
-        user: Turn | None = None
-        agent: Turn | None = None
-        frame: str | None = None
-        async for event in self.send_stream(session_id, text, actor=actor):
-            if event.kind is StreamKind.USER:
-                user = event.turn
-            elif event.kind is StreamKind.DONE:
-                agent = event.turn
-                frame = event.frame_id
-        if user is None or agent is None or frame is None:
-            raise ResponderError("stream ended without a complete turn")
-        return ChatResult(user_turn=user, agent_turn=agent, frame_id=frame)
+        """Один запрос/ответ без SSE; для обычного HTTP."""
+        try:
+            session = await self._log.session(session_id)
+        except UnknownSessionError as error:
+            raise SessionNotFoundError(f"session {session_id!r} not found") from error
+        role_id = _role_id(session)
+        role = await self._roles.get_role(role_id)
+        if role is None:
+            raise RoleNotFoundError(f"role {role_id!r} not found")
+
+        turns = await self.history(session_id)
+        decision = await self._policy.decide(role, actor, session.budget)
+        if not decision.allowed:
+            raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
+        if (
+            session.budget is not None
+            and session.budget.turns is not None
+            and len(turns) >= session.budget.turns
+        ):
+            raise BudgetExceededError(f"session {session_id!r} turns budget exhausted")
+
+        now = self._clock()
+        client_id = new_client_id()
+        await self._log.acquire(
+            session_id,
+            client_id=client_id,
+            host=self._host,
+            pid=self._pid,
+            ttl_seconds=self._lease_ttl,
+            now=now,
+        )
+        try:
+            parent = turns[-1].id if turns else None
+            user_turn = await self._log.append_turn(
+                session_id,
+                author=TurnAuthor.USER,
+                text=text,
+                now=now,
+                client_id=client_id,
+                parent_id=parent,
+            )
+            prompt = assemble_prompt(session, role, turns, user_turn)
+            frame = frame_id(
+                session_id=str(session.id),
+                role=session.role,
+                role_rev=session.role_rev,
+                user_turn_id=str(user_turn.id),
+                user_text=user_turn.text,
+                history_ids=tuple(str(turn.id) for turn in turns),
+                prompt=prompt,
+            )
+            request = ChatRequest(
+                session=session,
+                user_turn=user_turn,
+                role=role,
+                history=turns,
+                prompt=prompt,
+            )
+            reply = await self._responder.respond(request)
+            agent_turn = await self._log.append_turn(
+                session_id,
+                author=TurnAuthor.AGENT,
+                text=reply,
+                now=self._clock(),
+                client_id=client_id,
+                parent_id=user_turn.id,
+                frame_id=frame,
+            )
+        finally:
+            await self._log.release(session_id, client_id=client_id, now=self._clock())
+
+        return ChatResult(user_turn=user_turn, agent_turn=agent_turn, frame_id=frame)
 
     async def send_stream(
         self,

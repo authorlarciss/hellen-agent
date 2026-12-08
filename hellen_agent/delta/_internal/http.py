@@ -56,23 +56,91 @@ class HttpResponder:
         return await asyncio.to_thread(self._respond, request)
 
     async def stream(self, request: ChatRequest) -> AsyncIterator[str]:
-        """Первый срез: один кусок; реальный SSE — отдельный адаптер."""
-        yield await self.respond(request)
+        """Читать OpenAI SSE `delta.content` по мере прихода."""
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[str | BaseException | None] = asyncio.Queue()
 
-    def _respond(self, request: ChatRequest) -> str:
-        payload = {
+        def emit(item: str | BaseException | None) -> None:
+            loop.call_soon_threadsafe(queue.put_nowait, item)
+
+        def worker() -> None:
+            try:
+                with urlopen(  # noqa: S310
+                    self._request(request, stream=True), timeout=self.timeout
+                ) as response:
+                    for raw in response:
+                        emit(raw.decode("utf-8", "replace"))
+                emit(None)
+            except BaseException as error:  # noqa: BLE001 - переносим в loop
+                emit(error)
+
+        task = asyncio.create_task(asyncio.to_thread(worker))
+        try:
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                if isinstance(item, BaseException):
+                    raise _as_responder_error(item) from item
+                line = item.strip()
+                if not line or line.startswith(":") or not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    payload: Any = json.loads(data)
+                except json.JSONDecodeError as error:
+                    raise ResponderError("http responder returned bad SSE json") from error
+                if not isinstance(payload, dict):
+                    raise ResponderError("http responder returned non-object SSE")
+                if payload.get("error"):
+                    raise ResponderError(f"http responder stream error: {payload['error']}")
+                choices = payload.get("choices")
+                if not isinstance(choices, list) or not choices:
+                    continue
+                first = choices[0]
+                if not isinstance(first, dict):
+                    continue
+                delta = first.get("delta")
+                if not isinstance(delta, dict):
+                    continue
+                content = delta.get("content")
+                if isinstance(content, str) and content:
+                    yield content
+                elif isinstance(content, list):
+                    text = "".join(
+                        part.get("text", "")
+                        for part in content
+                        if isinstance(part, dict) and part.get("type") == "text"
+                    )
+                    if text:
+                        yield text
+        finally:
+            await task
+
+    def _payload(self, request: ChatRequest, *, stream: bool) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": [{"role": "user", "content": request.prompt}],
         }
+        if stream:
+            payload["stream"] = True
+        return payload
+
+    def _request(self, request: ChatRequest, *, stream: bool = False) -> Request:
         headers = {"Content-Type": "application/json"}
         if self.api_key is not None:
             headers["Authorization"] = f"Bearer {self.api_key}"
-        http_request = Request(
+        return Request(
             self.url,
-            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            data=json.dumps(self._payload(request, stream=stream), ensure_ascii=False).encode(),
             headers=headers,
             method="POST",
         )
+
+    def _respond(self, request: ChatRequest) -> str:
+        http_request = self._request(request)
         try:
             with urlopen(http_request, timeout=self.timeout) as response:  # noqa: S310
                 raw = response.read()
@@ -100,6 +168,19 @@ class HttpResponder:
         if not text:
             raise ResponderError("http responder returned empty content")
         return text
+
+
+def _as_responder_error(error: BaseException) -> ResponderError:
+    if isinstance(error, ResponderError):
+        return error
+    if isinstance(error, HTTPError):
+        detail = error.read().decode("utf-8", "replace")[:500]
+        return ResponderError(f"http responder {error.code}: {detail}")
+    if isinstance(error, URLError):
+        return ResponderError(f"http responder unavailable: {error.reason}")
+    if isinstance(error, TimeoutError):
+        return ResponderError("http responder timeout")
+    return ResponderError(str(error))
 
 
 __all__ = ["HttpResponder"]

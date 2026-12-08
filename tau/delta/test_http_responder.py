@@ -23,6 +23,18 @@ class FakeModel(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(length) or b"{}")
         FakeModel.calls.append({"body": body, "auth": self.headers.get("Authorization")})
+        if body.get("stream"):
+            payload = (
+                b'data: {"choices":[{"delta":{"content":"he"}}]}\n\n'
+                b'data: {"choices":[{"delta":{"content":"llo"}}]}\n\n'
+                b"data: [DONE]\n\n"
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         if self.mode == "fail":
             self.send_response(500)
             self.end_headers()
@@ -87,6 +99,20 @@ async def test_http_responder_sends_prompt_and_auth(model: str, tmp_path: Path) 
     assert call["body"]["model"] == "test-model"
     assert "developer" not in call["body"]["messages"][0]["content"]
     assert "current user:\nhello" in call["body"]["messages"][0]["content"]
+
+
+async def test_http_responder_streams_deltas(model: str, tmp_path: Path) -> None:
+    runtime = await build_runtime(
+        tmp_path / "ledger",
+        tmp_path / "model",
+        responder=HttpResponder(model, "test-model"),
+    )
+    await runtime.put_role(RoleSpec(id="role-dev", model="test-model"))
+    session = await runtime.create_session("role-dev", cwd="/work")
+    events = [event async for event in runtime.stream(session.id, "hello")]
+    text = "".join(event.text or "" for event in events if event.text is not None)
+    assert text == "hello"
+    assert FakeModel.calls[-1]["body"]["stream"] is True
 
 
 async def test_http_responder_failure(model: str, tmp_path: Path) -> None:
