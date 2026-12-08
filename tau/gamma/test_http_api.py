@@ -182,3 +182,49 @@ async def test_context_settings_routes(tmp_path: Path) -> None:
         {"mode": "nope"},
     )
     assert bad.status == 400
+
+
+async def test_line_edit_regenerate_routes(tmp_path: Path) -> None:
+    runtime = await build_runtime(tmp_path / "ledger", tmp_path / "model")
+    await runtime.put_role(RoleSpec(id="role-dev", model="echo"))
+    session = await runtime.create_session("role-dev", cwd="/work")
+    api = AgentApi(runtime)
+
+    sent = await api.handle(
+        "POST", f"/api/v1/agent/sessions/{session.id}/messages", "", {"text": "one"}
+    )
+    user_id = sent.body["user"]["id"]
+    agent_id = sent.body["agent"]["id"]
+
+    current = await api.handle("GET", f"/api/v1/agent/sessions/{session.id}/line", "")
+    assert current.status == 200
+    assert current.body["tip"] == agent_id
+    assert current.body["turns"] == [user_id, agent_id]
+
+    regenerated = await api.handle(
+        "POST",
+        f"/api/v1/agent/sessions/{session.id}/turns/{agent_id}/regenerate",
+        "",
+        {},
+    )
+    assert regenerated.status == 200
+    assert regenerated.body["user"]["id"] == user_id
+
+    edited = await api.handle(
+        "POST",
+        f"/api/v1/agent/sessions/{session.id}/turns/{user_id}/edit",
+        "",
+        {"text": "edited"},
+    )
+    assert edited.status == 200
+    assert edited.body["user"]["text"] == "edited"
+
+    old_tip = await api.handle(
+        "POST",
+        f"/api/v1/agent/sessions/{session.id}/line",
+        "",
+        {"tip": agent_id},
+    )
+    assert old_tip.status == 200
+    replay = await api.handle("GET", f"/api/v1/agent/sessions/{session.id}/line", "")
+    assert replay.body["turns"] == [user_id, agent_id]

@@ -104,6 +104,23 @@ def _parser() -> argparse.ArgumentParser:
     context_set.add_argument("--mode", choices=("dynamic", "static"), required=True)
     context_set.add_argument("--raw-tail", type=int, default=6)
 
+    edit = commands.add_parser("edit", help="новая ветка user-турна")
+    edit.add_argument("--session", required=True)
+    edit.add_argument("--turn", required=True)
+    edit.add_argument("--text", required=True)
+
+    regenerate = commands.add_parser("regenerate", help="новая ветка agent-турна")
+    regenerate.add_argument("--session", required=True)
+    regenerate.add_argument("--turn", required=True)
+
+    line = commands.add_parser("line")
+    line_commands = line.add_subparsers(dest="line_command", required=True)
+    line_get = line_commands.add_parser("get")
+    line_get.add_argument("--session", required=True)
+    line_set = line_commands.add_parser("set")
+    line_set.add_argument("--session", required=True)
+    line_set.add_argument("--tip", required=True)
+
     approval = commands.add_parser("approval")
     approval_commands = approval.add_subparsers(dest="approval_command", required=True)
     approval_commands.add_parser("list", help="список approval")
@@ -258,6 +275,30 @@ async def _run(namespace: argparse.Namespace, runtime_factory: RuntimeFactory) -
     if namespace.command == "context" and namespace.context_command == "get":
         settings = await runtime.context_settings(SessionId(namespace.session))
         print(f"{settings.mode.value}\t{settings.raw_tail}")
+        return 0
+    if namespace.command == "edit":
+        result = await runtime.edit(
+            SessionId(namespace.session),
+            TurnId(namespace.turn),
+            namespace.text,
+        )
+        print(f"{result.user_turn.id}\t{result.agent_turn.id}\t{result.frame_id}")
+        return 0
+    if namespace.command == "regenerate":
+        result = await runtime.regenerate(
+            SessionId(namespace.session),
+            TurnId(namespace.turn),
+        )
+        print(f"{result.user_turn.id}\t{result.agent_turn.id}\t{result.frame_id}")
+        return 0
+    if namespace.command == "line" and namespace.line_command == "get":
+        tip = await runtime.line_tip(SessionId(namespace.session))
+        turns = await runtime.line(SessionId(namespace.session))
+        print(f"{tip or '-'}\t{','.join(str(turn.id) for turn in turns)}")
+        return 0
+    if namespace.command == "line" and namespace.line_command == "set":
+        await runtime.set_line_tip(SessionId(namespace.session), TurnId(namespace.tip))
+        print(f"{namespace.tip}")
         return 0
     if namespace.command == "context" and namespace.context_command == "set":
         settings = await runtime.set_context(

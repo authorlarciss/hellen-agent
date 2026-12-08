@@ -8,10 +8,14 @@ from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 
 from hellen_alphabet.psi.contracts.alpha import Actor, Address
+from hellen_axis.psi.contracts.alpha import Entity
 from hellen_ledger.psi.contracts.alpha import (
     Budget,
+    ClientId,
     ContextMode,
     DynTurn,
+    Effect,
+    Pin,
     Session,
     SessionId,
     Turn,
@@ -25,6 +29,7 @@ from hellen_ledger.psi.contracts.iota import new_client_id, new_session_id
 from hellen_agent.beta.public.approvals import ApprovalRepository
 from hellen_agent.beta.public.context import assemble_prompt
 from hellen_agent.beta.public.context_config import ContextConfigRepository
+from hellen_agent.beta.public.line_state import LineStateRepository
 from hellen_agent.beta.public.policy import PolicyEngine
 from hellen_agent.beta.public.roles import RoleRepository
 from hellen_agent.beta.public.usage import UsageRepository
@@ -34,6 +39,7 @@ from hellen_agent.psi.contracts.alpha import (
     BudgetExceededError,
     ChatRequest,
     ChatResult,
+    ContextSettings,
     PolicyDeniedError,
     ResponderError,
     RoleNotFoundError,
@@ -60,6 +66,7 @@ class SessionService:
         approvals: ApprovalRepository,
         usage: UsageRepository,
         context: ContextConfigRepository,
+        line_state: LineStateRepository,
         responder: IResponder,
         *,
         clock: Callable[[], datetime] = _clock,
@@ -73,6 +80,7 @@ class SessionService:
         self._approvals = approvals
         self._usage = usage
         self._context = context
+        self._line_state = line_state
         self._responder = responder
         self._clock = clock
         self._host = host or socket.gethostname()
@@ -146,6 +154,182 @@ class SessionService:
             await self._approvals.consume(approval_id)
         return created
 
+    async def _generate(
+        self,
+        session: Session,
+        role: Entity,
+        history: tuple[Turn, ...],
+        user_turn: Turn,
+        *,
+        pins: tuple[Pin, ...],
+        effects: tuple[Effect, ...],
+        dyn: tuple[DynTurn, ...],
+        settings: ContextSettings,
+        client_id: ClientId,
+    ) -> tuple[Turn, str]:
+        prompt = assemble_prompt(
+            session,
+            role,
+            history,
+            user_turn,
+            pins=pins,
+            effects=effects,
+            dyn=dyn,
+            mode=settings.mode,
+            raw_tail=settings.raw_tail,
+        )
+        frame = frame_id(
+            session_id=str(session.id),
+            role=session.role,
+            role_rev=session.role_rev,
+            user_turn_id=str(user_turn.id),
+            user_text=user_turn.text,
+            history_ids=tuple(str(turn.id) for turn in history),
+            prompt=prompt,
+        )
+        request = ChatRequest(
+            session=session,
+            user_turn=user_turn,
+            role=role,
+            history=history,
+            prompt=prompt,
+        )
+        reply = await self._responder.respond(request)
+        agent_turn = await self._log.append_turn(
+            session.id,
+            author=TurnAuthor.AGENT,
+            text=reply.text,
+            now=self._clock(),
+            client_id=client_id,
+            parent_id=user_turn.id,
+            frame_id=frame,
+        )
+        if reply.usage is not None:
+            await self._usage.record(session.id, agent_turn.id, reply.usage)
+        return agent_turn, frame
+
+    async def edit_user(
+        self,
+        session_id: SessionId,
+        turn_id: TurnId,
+        text: str,
+        *,
+        actor: Actor = Actor.USER,
+    ) -> ChatResult:
+        session = await self.session(session_id)
+        records = await self._log.read(session_id)
+        turns = turns_from(records, session_id)
+        target = next((turn for turn in turns if turn.id == turn_id), None)
+        if target is None:
+            raise KeyError(f"unknown turn: {turn_id}")
+        if target.author is not TurnAuthor.USER:
+            raise ValueError("edit requires a user turn")
+        role_id = _role_id(session)
+        role = await self._roles.get_role(role_id)
+        if role is None:
+            raise RoleNotFoundError(f"role {role_id!r} not found")
+        history = line(turns, tip=target.parent_id) if target.parent_id is not None else ()
+        pins = active_pins(records, session_id)
+        effects = effects_from(records, session_id)
+        dyn = await self._log.dyn(session_id)
+        settings = await self._context.get(session_id, session.context_mode)
+        decision = await self._policy.decide(role, actor, session.budget)
+        if not decision.allowed:
+            raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
+
+        now = self._clock()
+        client_id = new_client_id()
+        await self._log.acquire(
+            session_id,
+            client_id=client_id,
+            host=self._host,
+            pid=self._pid,
+            ttl_seconds=self._lease_ttl,
+            now=now,
+        )
+        try:
+            new_user = await self._log.append_turn(
+                session_id,
+                author=TurnAuthor.USER,
+                text=text,
+                now=now,
+                client_id=client_id,
+                parent_id=target.parent_id,
+            )
+            agent_turn, frame = await self._generate(
+                session,
+                role,
+                history,
+                new_user,
+                pins=pins,
+                effects=effects,
+                dyn=dyn,
+                settings=settings,
+                client_id=client_id,
+            )
+            await self._line_state.set(session_id, agent_turn.id)
+        finally:
+            await self._log.release(session_id, client_id=client_id, now=self._clock())
+        return ChatResult(user_turn=new_user, agent_turn=agent_turn, frame_id=frame)
+
+    async def regenerate(
+        self,
+        session_id: SessionId,
+        turn_id: TurnId,
+        *,
+        actor: Actor = Actor.USER,
+    ) -> ChatResult:
+        session = await self.session(session_id)
+        records = await self._log.read(session_id)
+        turns = turns_from(records, session_id)
+        target = next((turn for turn in turns if turn.id == turn_id), None)
+        if target is None:
+            raise KeyError(f"unknown turn: {turn_id}")
+        if target.author is not TurnAuthor.AGENT or target.parent_id is None:
+            raise ValueError("regenerate requires an agent turn with a user parent")
+        user_turn = next((turn for turn in turns if turn.id == target.parent_id), None)
+        if user_turn is None or user_turn.author is not TurnAuthor.USER:
+            raise ValueError("regenerate parent must be a user turn")
+        role_id = _role_id(session)
+        role = await self._roles.get_role(role_id)
+        if role is None:
+            raise RoleNotFoundError(f"role {role_id!r} not found")
+        history = line(turns, tip=user_turn.parent_id) if user_turn.parent_id is not None else ()
+        pins = active_pins(records, session_id)
+        effects = effects_from(records, session_id)
+        dyn = await self._log.dyn(session_id)
+        settings = await self._context.get(session_id, session.context_mode)
+        decision = await self._policy.decide(role, actor, session.budget)
+        if not decision.allowed:
+            raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
+
+        now = self._clock()
+        client_id = new_client_id()
+        await self._log.acquire(
+            session_id,
+            client_id=client_id,
+            host=self._host,
+            pid=self._pid,
+            ttl_seconds=self._lease_ttl,
+            now=now,
+        )
+        try:
+            agent_turn, frame = await self._generate(
+                session,
+                role,
+                history,
+                user_turn,
+                pins=pins,
+                effects=effects,
+                dyn=dyn,
+                settings=settings,
+                client_id=client_id,
+            )
+            await self._line_state.set(session_id, agent_turn.id)
+        finally:
+            await self._log.release(session_id, client_id=client_id, now=self._clock())
+        return ChatResult(user_turn=user_turn, agent_turn=agent_turn, frame_id=frame)
+
     async def send(
         self,
         session_id: SessionId,
@@ -164,7 +348,8 @@ class SessionService:
             raise RoleNotFoundError(f"role {role_id!r} not found")
 
         records = await self._log.read(session_id)
-        turns = line(turns_from(records, session_id))
+        tip = await self._line_state.get(session_id)
+        turns = line(turns_from(records, session_id), tip=tip)
         pins = active_pins(records, session_id)
         effects = effects_from(records, session_id)
         dyn = await self._log.dyn(session_id)
@@ -242,6 +427,7 @@ class SessionService:
             )
             if reply.usage is not None:
                 await self._usage.record(session_id, agent_turn.id, reply.usage)
+            await self._line_state.set(session_id, agent_turn.id)
         finally:
             await self._log.release(session_id, client_id=client_id, now=self._clock())
 
@@ -270,7 +456,8 @@ class SessionService:
             raise RoleNotFoundError(f"role {role_id!r} not found")
 
         records = await self._log.read(session_id)
-        turns = line(turns_from(records, session_id))
+        tip = await self._line_state.get(session_id)
+        turns = line(turns_from(records, session_id), tip=tip)
         pins = active_pins(records, session_id)
         effects = effects_from(records, session_id)
         dyn = await self._log.dyn(session_id)
@@ -368,6 +555,7 @@ class SessionService:
             )
             if usage is not None:
                 await self._usage.record(session_id, agent_turn.id, usage)
+            await self._line_state.set(session_id, agent_turn.id)
             yield StreamEvent(
                 StreamKind.DONE,
                 turn=agent_turn,
@@ -420,12 +608,24 @@ class SessionService:
         except UnknownSessionError as error:
             raise SessionNotFoundError(f"session {session_id!r} not found") from error
 
+    async def line_tip(self, session_id: SessionId) -> TurnId | None:
+        return await self._line_state.get(session_id)
+
+    async def set_line_tip(self, session_id: SessionId, tip: TurnId) -> None:
+        records = await self._log.read(session_id)
+        turns = turns_from(records, session_id)
+        if all(turn.id != tip for turn in turns):
+            raise KeyError(f"unknown turn: {tip}")
+        line(turns, tip=tip)
+        await self._line_state.set(session_id, tip)
+
     async def line(self, session_id: SessionId) -> tuple[Turn, ...]:
         try:
             records = await self._log.read(session_id)
         except UnknownSessionError as error:
             raise SessionNotFoundError(f"session {session_id!r} not found") from error
-        return line(turns_from(records, session_id))
+        tip = await self._line_state.get(session_id)
+        return line(turns_from(records, session_id), tip=tip)
 
     async def history(self, session_id: SessionId) -> tuple[Turn, ...]:
         try:

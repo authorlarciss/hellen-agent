@@ -19,6 +19,7 @@ from hellen_ledger.psi.contracts.alpha import (
 
 from hellen_agent.beta.public.approvals import ApprovalRepository
 from hellen_agent.beta.public.context_config import ContextConfigRepository
+from hellen_agent.beta.public.line_state import LineStateRepository
 from hellen_agent.beta.public.policy import PolicyEngine
 from hellen_agent.beta.public.roles import RoleRepository
 from hellen_agent.beta.public.sessions import SessionService
@@ -42,6 +43,7 @@ class AgentRuntime:
     approvals: ApprovalRepository
     usage: UsageRepository
     context: ContextConfigRepository
+    line_state: LineStateRepository
     sessions: SessionService
 
     async def put_role(self, spec: RoleSpec) -> Entity:
@@ -83,6 +85,12 @@ class AgentRuntime:
     ) -> ContextSettings:
         return await self.context.set(session_id, settings)
 
+    async def line_tip(self, session_id: SessionId) -> TurnId | None:
+        return await self.sessions.line_tip(session_id)
+
+    async def set_line_tip(self, session_id: SessionId, tip: TurnId) -> None:
+        await self.sessions.set_line_tip(session_id, tip)
+
     async def total_usage(self, session_id: SessionId) -> int:
         return await self.usage.total_for_session(session_id)
 
@@ -104,6 +112,25 @@ class AgentRuntime:
     ) -> ChatResult:
         return await self.sessions.send(session_id, text, actor=actor)
 
+    async def edit(
+        self,
+        session_id: SessionId,
+        turn_id: TurnId,
+        text: str,
+        *,
+        actor: Actor = Actor.USER,
+    ) -> ChatResult:
+        return await self.sessions.edit_user(session_id, turn_id, text, actor=actor)
+
+    async def regenerate(
+        self,
+        session_id: SessionId,
+        turn_id: TurnId,
+        *,
+        actor: Actor = Actor.USER,
+    ) -> ChatResult:
+        return await self.sessions.regenerate(session_id, turn_id, actor=actor)
+
     async def stream(
         self,
         session_id: SessionId,
@@ -124,6 +151,9 @@ class AgentRuntime:
 
     async def summaries(self, session_id: SessionId) -> tuple[DynTurn, ...]:
         return await self.sessions.summaries(session_id)
+
+    async def line(self, session_id: SessionId) -> tuple[Turn, ...]:
+        return await self.sessions.line(session_id)
 
     async def history(self, session_id: SessionId) -> tuple[Turn, ...]:
         return await self.sessions.history(session_id)

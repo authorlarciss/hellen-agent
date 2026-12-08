@@ -45,6 +45,9 @@ ENDPOINTS = (
     f"{BASE}/sessions/{{id}}/messages/stream",
     f"{BASE}/sessions/{{id}}/summaries",
     f"{BASE}/sessions/{{id}}/context",
+    f"{BASE}/sessions/{{id}}/line",
+    f"{BASE}/sessions/{{id}}/turns/{{turn}}/edit",
+    f"{BASE}/sessions/{{id}}/turns/{{turn}}/regenerate",
     f"{BASE}/sessions/{{id}}/turns/{{turn}}/summary",
     f"{BASE}/roles",
     f"{BASE}/approvals",
@@ -243,6 +246,19 @@ class AgentApi:
                         "turns": [_turn_data(turn) for turn in turns],
                     },
                 )
+            if method == "GET" and tail == "line":
+                tip = await self.runtime.line_tip(SessionId(session_id))
+                turns = await self.runtime.line(SessionId(session_id))
+                return Response(
+                    200,
+                    {
+                        "session_id": session_id,
+                        "tip": None if tip is None else str(tip),
+                        "turns": [str(turn.id) for turn in turns],
+                    },
+                )
+            if method == "POST" and tail == "line":
+                return await self._line(session_id, body)
             if method == "GET" and tail == "context":
                 settings = await self.runtime.context_settings(SessionId(session_id))
                 return Response(200, {"context": _context_data(settings)})
@@ -257,6 +273,12 @@ class AgentApi:
                         "summaries": [_dyn_data(summary) for summary in summaries],
                     },
                 )
+            if method == "POST" and tail.startswith("turns/") and tail.endswith("/edit"):
+                turn_id = tail[len("turns/") : -len("/edit")]
+                return await self._edit(session_id, turn_id, body)
+            if method == "POST" and tail.startswith("turns/") and tail.endswith("/regenerate"):
+                turn_id = tail[len("turns/") : -len("/regenerate")]
+                return await self._regenerate(session_id, turn_id)
             if method == "POST" and tail.startswith("turns/") and tail.endswith("/summary"):
                 turn_id = tail[len("turns/") : -len("/summary")]
                 if not turn_id:
@@ -286,6 +308,40 @@ class AgentApi:
             return _error(400, "bad_request", f"bad context settings: {error}")
         saved = await self.runtime.set_context(SessionId(session_id), settings)
         return Response(200, {"context": _context_data(saved)})
+
+    async def _line(self, session_id: str, body: dict[str, Any] | None) -> Response:
+        if body is None or not isinstance(body.get("tip"), str) or not body["tip"]:
+            return _error(400, "bad_request", "tip must be a non-empty string")
+        await self.runtime.set_line_tip(SessionId(session_id), TurnId(body["tip"]))
+        tip = await self.runtime.line_tip(SessionId(session_id))
+        return Response(200, {"session_id": session_id, "tip": tip})
+
+    async def _edit(
+        self,
+        session_id: str,
+        turn_id: str,
+        body: dict[str, Any] | None,
+    ) -> Response:
+        if body is None or not isinstance(body.get("text"), str) or not body["text"].strip():
+            return _error(400, "bad_request", "text must be a non-empty string")
+        result = await self.runtime.edit(SessionId(session_id), TurnId(turn_id), body["text"])
+        return self._chat_result(session_id, result)
+
+    async def _regenerate(self, session_id: str, turn_id: str) -> Response:
+        result = await self.runtime.regenerate(SessionId(session_id), TurnId(turn_id))
+        return self._chat_result(session_id, result)
+
+    def _chat_result(self, session_id: str, result: Any) -> Response:
+        return Response(
+            200,
+            {
+                "session_id": session_id,
+                "user": _turn_data(result.user_turn),
+                "agent": _turn_data(result.agent_turn),
+                "frame_id": result.frame_id,
+                "usage": _usage_data(result.usage),
+            },
+        )
 
     async def _summary(
         self,

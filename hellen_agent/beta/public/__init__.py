@@ -11,6 +11,9 @@ from hellen_agent.beta.public.context_config import KIND_CONTEXT as KIND_CONTEXT
 from hellen_agent.beta.public.context_config import (
     ContextConfigRepository as ContextConfigRepository,
 )
+from hellen_agent.beta.public.line_state import KIND_LINE as KIND_LINE
+from hellen_agent.beta.public.line_state import LINE_AXES as LINE_AXES
+from hellen_agent.beta.public.line_state import LineStateRepository as LineStateRepository
 from hellen_agent.beta.public.policy import PolicyEngine as PolicyEngine
 from hellen_agent.beta.public.roles import KIND_POLICY as KIND_POLICY
 from hellen_agent.beta.public.roles import KIND_ROLE as KIND_ROLE
@@ -24,6 +27,9 @@ from hellen_agent.beta.public.usage import USAGE_AXES as USAGE_AXES
 from hellen_agent.beta.public.usage import UsageRepository as UsageRepository
 
 __all__ = [
+    "KIND_LINE",
+    "LINE_AXES",
+    "LineStateRepository",
     "CONTEXT_AXES",
     "KIND_CONTEXT",
     "ContextConfigRepository",

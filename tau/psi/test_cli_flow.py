@@ -132,3 +132,65 @@ def test_cli_context_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
         == 0
     )
     assert "static\t2" in capsys.readouterr().out
+
+
+def test_cli_line_edit_regenerate(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(args(tmp_path, "role", "add", "--id", "role-dev", "--model", "echo")) == 0
+    capsys.readouterr()
+    assert run(args(tmp_path, "session", "create", "--role", "role-dev", "--cwd", "/work")) == 0
+    session_id = capsys.readouterr().out.split("\t")[0]
+    assert run(args(tmp_path, "chat", "--session", session_id, "one")) == 0
+    capsys.readouterr()
+    assert run(args(tmp_path, "history", "--session", session_id)) == 0
+    lines = capsys.readouterr().out.splitlines()
+    user_id = lines[0].split("\t")[1]
+    agent_id = lines[1].split("\t")[1]
+
+    assert run(args(tmp_path, "line", "get", "--session", session_id)) == 0
+    assert agent_id in capsys.readouterr().out
+
+    assert (
+        run(
+            args(
+                tmp_path,
+                "regenerate",
+                "--session",
+                session_id,
+                "--turn",
+                agent_id,
+            )
+        )
+        == 0
+    )
+    capsys.readouterr()
+    assert (
+        run(
+            args(
+                tmp_path,
+                "edit",
+                "--session",
+                session_id,
+                "--turn",
+                user_id,
+                "--text",
+                "edited",
+            )
+        )
+        == 0
+    )
+    capsys.readouterr()
+    assert (
+        run(
+            args(
+                tmp_path,
+                "line",
+                "set",
+                "--session",
+                session_id,
+                "--tip",
+                agent_id,
+            )
+        )
+        == 0
+    )
+    assert agent_id in capsys.readouterr().out
