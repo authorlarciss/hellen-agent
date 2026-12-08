@@ -68,6 +68,7 @@ optional `approval_id`), `GET /api/v1/agent/sessions/{id}/turns`,
 `POST /api/v1/agent/sessions/{id}/messages`, `GET /api/v1/agent/roles`,
 `GET /api/v1/agent/approvals`,
 `POST /api/v1/agent/approvals/{id}/approve|deny`,
+`POST /api/v1/agent/sessions/{id}/messages/stream` (SSE),
 `GET /api/v1/agent/health` (открыт); остальные — `X-Agent-Api: 1` и
 `Authorization: Bearer <token>`, если токен задан. Rate-limit — 429.
 
@@ -80,6 +81,7 @@ optional `approval_id`), `GET /api/v1/agent/sessions/{id}/turns`,
 - сессия: `role` — адрес `hellen://axis/entity/<id>`, `role_rev` — снимок;
 - чат: user-turn → prompt/`frame_id` → agent-turn; в dynamic-сессии ledger
   пишет fallback-выжимку;
+- стриминг: SSE `user` → `delta*` → `done`; lease держится до `done`;
 - lease: запись только держателем, освобождается после цикла;
 - CLI: роли, политики, сессии, чат, история;
 - HTTP API для `AgentPanel`: сессии (list/create), история, send, роли,

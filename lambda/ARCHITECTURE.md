@@ -123,6 +123,23 @@ id/текст user-turn, ids истории и **prompt**. Это первый �
 `serve`. CLI не собирает рантайм сам: `psi.bootstrap.run` передаёт фабрику,
 поэтому `gamma` не импортирует `psi.bootstrap`.
 
+## Стриминг
+
+`IStreamingResponder` — необязательный порт: `stream(request)` отдаёт
+`AsyncIterator[str]`. `SessionService.send_stream`:
+
+1. lease;
+2. user-turn; prompt/`frame_id`;
+3. `user` → `delta*`;
+4. agent-turn; `done`; release в `finally`.
+
+`send` собирает поток в `ChatResult` для обычного HTTP. Echo режет ответ на
+куски; command/HTTP responders пока отдают один кусок (реальный SSE модели —
+следующий адаптер).
+
+SSE endpoint: `POST /api/v1/agent/sessions/{id}/messages/stream`,
+`Content-Type: text/event-stream`, события `data: {type, ...}`.
+
 ## HTTP
 
 `AgentApi` — над портом `IAgentRuntime`, без импорта `AgentRuntime`.
@@ -150,7 +167,8 @@ budget_exceeded. `http_server` запускает `asyncio.run` на запро�
 
 ## Дальше
 
-- ACP responder и стриминг; HTTP/command уже есть.
+- ACP responder и настоящий SSE от HTTP-модели; echo/command/HTTP пока
+  отдают один кусок.
 - Бюджеты токенов (`usage`), полный контекст из ledger, scopes/roles
   токена, persistent rate-limit.
 - Approval на каждый send/опасное действие, а не только на создание сессии.
