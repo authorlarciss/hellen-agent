@@ -68,6 +68,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     session_create.add_argument("--budget-turns", type=int, default=None)
     session_create.add_argument("--budget-tokens", type=int, default=None)
+    session_create.add_argument("--approval", default=None)
     session_commands.add_parser("list", help="список сессий")
 
     chat = commands.add_parser("chat", help="один чат-цикл")
@@ -76,6 +77,15 @@ def _parser() -> argparse.ArgumentParser:
 
     history = commands.add_parser("history", help="турны сессии")
     history.add_argument("--session", required=True)
+
+    approval = commands.add_parser("approval")
+    approval_commands = approval.add_subparsers(dest="approval_command", required=True)
+    approval_commands.add_parser("list", help="список approval")
+    for action in ("approve", "deny"):
+        item = approval_commands.add_parser(action)
+        item.add_argument("--id", required=True)
+        if action == "deny":
+            item.add_argument("--reason", default="")
 
     serve = commands.add_parser("serve", help="HTTP API для AgentPanel")
     serve.add_argument("--host", default="127.0.0.1")
@@ -130,6 +140,7 @@ async def _run(namespace: argparse.Namespace, runtime_factory: RuntimeFactory) -
             project=namespace.project,
             context_mode=ContextMode(namespace.context_mode),
             budget=Budget(turns=namespace.budget_turns, tokens_in=namespace.budget_tokens),
+            approval_id=namespace.approval,
         )
         print(f"{session.id}\t{session.role}\trole_rev={session.role_rev}")
         return 0
@@ -146,6 +157,21 @@ async def _run(namespace: argparse.Namespace, runtime_factory: RuntimeFactory) -
     if namespace.command == "history":
         for turn in await runtime.history(namespace.session):
             print(f"{turn.author}\t{turn.id}\t{turn.text}")
+        return 0
+    if namespace.command == "approval" and namespace.approval_command == "list":
+        for approval in await runtime.list_approvals():
+            print(
+                f"{approval.id}\t{approval.status.value}\t{approval.role}\t"
+                f"{approval.actor.value}\t{approval.cwd}"
+            )
+        return 0
+    if namespace.command == "approval" and namespace.approval_command == "approve":
+        approval = await runtime.approve(namespace.id)
+        print(f"{approval.id}\t{approval.status.value}")
+        return 0
+    if namespace.command == "approval" and namespace.approval_command == "deny":
+        approval = await runtime.deny(namespace.id, namespace.reason)
+        print(f"{approval.id}\t{approval.status.value}")
         return 0
     if namespace.command == "serve":
         from hellen_agent.gamma.public.http_server import serve

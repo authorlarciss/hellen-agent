@@ -83,3 +83,45 @@ async def test_policy_denied_maps_to_403(tmp_path: Path) -> None:
 
     assert accepts_api("1")
     assert not accepts_api(None)
+
+
+async def test_approval_flow(tmp_path: Path) -> None:
+    runtime = await build_runtime(tmp_path / "ledger", tmp_path / "model")
+    await runtime.put_role(RoleSpec(id="role-dev", model="echo"))
+    await runtime.put_policy(
+        PolicySpec(
+            id="approval",
+            role="hellen://axis/entity/role-dev",
+            actor=Actor.USER,
+            requires_approval=True,
+        )
+    )
+    api = AgentApi(runtime)
+
+    blocked = await api.handle(
+        "POST",
+        "/api/v1/agent/sessions",
+        "",
+        {"role": "role-dev", "cwd": "/work"},
+    )
+    assert blocked.status == 409
+    approval_id = blocked.body["error"]["approval_id"]
+    assert approval_id
+
+    pending = await api.handle("GET", "/api/v1/agent/approvals", "")
+    assert pending.status == 200
+    assert pending.body["approvals"][0]["status"] == "pending"
+
+    approved = await api.handle("POST", f"/api/v1/agent/approvals/{approval_id}/approve", "")
+    assert approved.status == 200
+    assert approved.body["approval"]["status"] == "approved"
+
+    created = await api.handle(
+        "POST",
+        "/api/v1/agent/sessions",
+        "",
+        {"role": "role-dev", "cwd": "/work", "approval_id": approval_id},
+    )
+    assert created.status == 201
+    consumed = await api.handle("GET", "/api/v1/agent/approvals", "")
+    assert consumed.body["approvals"][0]["status"] == "consumed"

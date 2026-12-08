@@ -1,7 +1,9 @@
 """Контракт alpha для внешнего использования."""
 
 from hellen_agent.alpha.public import AgentError as AgentError
+from hellen_agent.alpha.public import Approval as Approval
 from hellen_agent.alpha.public import ApprovalRequiredError as ApprovalRequiredError
+from hellen_agent.alpha.public import ApprovalStatus as ApprovalStatus
 from hellen_agent.alpha.public import BudgetExceededError as BudgetExceededError
 from hellen_agent.alpha.public import ChatRequest as ChatRequest
 from hellen_agent.alpha.public import ChatResult as ChatResult
@@ -15,6 +17,8 @@ from hellen_agent.alpha.public import RoleStoreError as RoleStoreError
 from hellen_agent.alpha.public import SessionNotFoundError as SessionNotFoundError
 
 __all__ = [
+    "Approval",
+    "ApprovalStatus",
     "AgentError",
     "ApprovalRequiredError",
     "BudgetExceededError",

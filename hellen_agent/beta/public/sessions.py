@@ -20,10 +20,12 @@ from hellen_ledger.psi.contracts.alpha import (
 from hellen_ledger.psi.contracts.beta import turns_from
 from hellen_ledger.psi.contracts.iota import new_client_id, new_session_id
 
+from hellen_agent.beta.public.approvals import ApprovalRepository
 from hellen_agent.beta.public.policy import PolicyEngine
 from hellen_agent.beta.public.roles import RoleRepository
 from hellen_agent.psi.contracts.alpha import (
     ApprovalRequiredError,
+    ApprovalStatus,
     BudgetExceededError,
     ChatRequest,
     ChatResult,
@@ -47,6 +49,7 @@ class SessionService:
         log: ISessionLog,
         roles: RoleRepository,
         policy: PolicyEngine,
+        approvals: ApprovalRepository,
         responder: IResponder,
         *,
         clock: Callable[[], datetime] = _clock,
@@ -57,6 +60,7 @@ class SessionService:
         self._log = log
         self._roles = roles
         self._policy = policy
+        self._approvals = approvals
         self._responder = responder
         self._clock = clock
         self._host = host or socket.gethostname()
@@ -72,6 +76,7 @@ class SessionService:
         context_mode: ContextMode = ContextMode.DYNAMIC,
         budget: Budget | None = None,
         actor: Actor = Actor.USER,
+        approval_id: str | None = None,
     ) -> Session:
         role = await self._roles.get_role(role_id)
         if role is None:
@@ -79,8 +84,40 @@ class SessionService:
         decision = await self._policy.decide(role, actor, budget)
         if not decision.allowed:
             raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
+        approval_used = False
         if decision.requires_approval:
-            raise ApprovalRequiredError(f"role {role_id!r} requires approval")
+            if approval_id is None:
+                pending = await self._approvals.request(
+                    role=str(role.address),
+                    actor=actor,
+                    cwd=cwd,
+                    project=project,
+                    context_mode=context_mode,
+                )
+                raise ApprovalRequiredError(
+                    f"role {role_id!r} requires approval",
+                    approval_id=pending.id,
+                )
+            approval = await self._approvals.get(approval_id)
+            if approval is None:
+                raise ApprovalRequiredError(
+                    f"approval {approval_id!r} not found", approval_id=approval_id
+                )
+            if approval.status is ApprovalStatus.DENIED:
+                raise PolicyDeniedError(f"approval {approval_id!r} denied")
+            if approval.status is not ApprovalStatus.APPROVED:
+                raise ApprovalRequiredError(
+                    f"approval {approval_id!r} is {approval.status.value}",
+                    approval_id=approval_id,
+                )
+            if (
+                approval.role not in {role_id, str(role.address)}
+                or approval.cwd != cwd
+                or approval.project != project
+                or approval.context_mode is not context_mode
+            ):
+                raise PolicyDeniedError(f"approval {approval_id!r} does not match request")
+            approval_used = True
 
         session = Session(
             id=new_session_id(),
@@ -92,7 +129,10 @@ class SessionService:
             role_rev=role.rev,
             created_at=self._clock(),
         )
-        return await self._log.create_session(session)
+        created = await self._log.create_session(session)
+        if approval_used and approval_id is not None:
+            await self._approvals.consume(approval_id)
+        return created
 
     async def send(
         self,
@@ -114,8 +154,7 @@ class SessionService:
         decision = await self._policy.decide(role, actor, session.budget)
         if not decision.allowed:
             raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
-        if decision.requires_approval:
-            raise ApprovalRequiredError(f"role {role_id!r} requires approval")
+        # Approval применён при создании сессии; турны его не переспрашивают.
         if (
             session.budget is not None
             and session.budget.turns is not None

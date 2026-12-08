@@ -11,6 +11,7 @@ from hellen_axis.psi.contracts.iota import facet_to_data
 from hellen_ledger.psi.contracts.alpha import Budget, ContextMode, Session, SessionId, Turn
 
 from hellen_agent.psi.contracts.alpha import (
+    Approval,
     ApprovalRequiredError,
     BudgetExceededError,
     PolicyDeniedError,
@@ -29,6 +30,9 @@ ENDPOINTS = (
     f"{BASE}/sessions/{{id}}/turns",
     f"{BASE}/sessions/{{id}}/messages",
     f"{BASE}/roles",
+    f"{BASE}/approvals",
+    f"{BASE}/approvals/{{id}}/approve",
+    f"{BASE}/approvals/{{id}}/deny",
 )
 
 
@@ -77,6 +81,22 @@ def _turn_data(turn: Turn) -> dict[str, Any]:
     }
 
 
+def _approval_data(approval: Approval) -> dict[str, Any]:
+    return {
+        "id": approval.id,
+        "role": approval.role,
+        "actor": approval.actor.value,
+        "cwd": approval.cwd,
+        "project": approval.project,
+        "context_mode": approval.context_mode.value,
+        "status": approval.status.value,
+        "requested_at": approval.requested_at.isoformat(),
+        "decided_at": None if approval.decided_at is None else approval.decided_at.isoformat(),
+        "decided_by": approval.decided_by,
+        "reason": approval.reason,
+    }
+
+
 def _role_data(role: Entity) -> dict[str, Any]:
     return {
         "id": str(role.id),
@@ -111,7 +131,16 @@ class AgentApi:
         except PolicyDeniedError as error:
             return _error(403, "policy_denied", str(error))
         except ApprovalRequiredError as error:
-            return _error(409, "approval_required", str(error))
+            return Response(
+                status=409,
+                body={
+                    "error": {
+                        "code": "approval_required",
+                        "message": str(error),
+                        "approval_id": error.approval_id,
+                    }
+                },
+            )
         except BudgetExceededError as error:
             return _error(409, "budget_exceeded", str(error))
         except ValueError as error:
@@ -133,6 +162,24 @@ class AgentApi:
         if method == "GET" and path == f"{BASE}/roles":
             roles = await self.runtime.list_roles()
             return Response(200, {"roles": [_role_data(role) for role in roles]})
+        if method == "GET" and path == f"{BASE}/approvals":
+            approvals = await self.runtime.list_approvals()
+            return Response(
+                200, {"approvals": [_approval_data(approval) for approval in approvals]}
+            )
+        approval_prefix = f"{BASE}/approvals/"
+        if method == "POST" and path.startswith(approval_prefix):
+            rest = path[len(approval_prefix) :]
+            approval_id, _, action = rest.partition("/")
+            if not approval_id:
+                return _error(404, "not_found", "missing approval id")
+            if action == "approve":
+                approval = await self.runtime.approve(approval_id)
+                return Response(200, {"approval": _approval_data(approval)})
+            if action == "deny":
+                approval = await self.runtime.deny(approval_id)
+                return Response(200, {"approval": _approval_data(approval)})
+            return _error(404, "not_found", "unknown approval action")
 
         prefix = f"{BASE}/sessions/"
         if path.startswith(prefix):
@@ -161,6 +208,9 @@ class AgentApi:
         role = body.get("role")
         cwd = body.get("cwd")
         project = body.get("project")
+        approval_id = body.get("approval_id")
+        if approval_id is not None and not isinstance(approval_id, str):
+            return _error(400, "bad_request", "approval_id must be a string or null")
         if not isinstance(role, str) or not role.strip():
             return _error(400, "bad_request", "role must be a non-empty string")
         if not isinstance(cwd, str) or not cwd.strip():
@@ -183,6 +233,7 @@ class AgentApi:
             project=project,
             context_mode=context_mode,
             budget=budget,
+            approval_id=approval_id,
         )
         return Response(201, {"session": _session_data(session)})
 

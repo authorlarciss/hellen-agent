@@ -46,6 +46,10 @@ class ApprovalRequiredError(AgentError):
 
     code = ErrorCode.APPROVAL_REQUIRED
 
+    def __init__(self, message: str, *, approval_id: str | None = None) -> None:
+        self.approval_id = approval_id
+        super().__init__(message)
+
 
 class BudgetExceededError(AgentError):
     """Бюджет сессии исчерпан."""

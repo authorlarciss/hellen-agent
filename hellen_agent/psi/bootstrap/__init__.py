@@ -9,6 +9,7 @@ from pathlib import Path
 from hellen_axis.psi.contracts.delta import DeltaResolver
 from hellen_ledger.psi.bootstrap import build_ledger
 
+from hellen_agent.beta.public.approvals import ApprovalRepository
 from hellen_agent.beta.public.policy import PolicyEngine
 from hellen_agent.beta.public.roles import RoleRepository
 from hellen_agent.beta.public.sessions import SessionService
@@ -33,16 +34,24 @@ async def build_runtime(
     storage = DeltaResolver().make_json_storage(model_root)
     roles = RoleRepository(storage, clock=clock)
     await roles.ensure_schema()
+    approvals = ApprovalRepository(storage, clock=clock)
+    await approvals.ensure_schema()
     policy = PolicyEngine(roles)
     resolver = AgentResolver()
     sessions = SessionService(
         resolver.make_session_log(ledger),
         roles,
         policy,
+        approvals,
         responder or resolver.make_echo_responder(),
         clock=clock,
     )
-    return AgentRuntime(roles=roles, policy=policy, sessions=sessions)
+    return AgentRuntime(
+        roles=roles,
+        policy=policy,
+        approvals=approvals,
+        sessions=sessions,
+    )
 
 
 def run(argv: list[str] | None = None) -> int:

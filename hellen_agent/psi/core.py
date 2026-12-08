@@ -8,10 +8,11 @@ from hellen_alphabet.psi.contracts.alpha import Actor
 from hellen_axis.psi.contracts.alpha import Entity
 from hellen_ledger.psi.contracts.alpha import Budget, ContextMode, Session, SessionId, Turn
 
+from hellen_agent.beta.public.approvals import ApprovalRepository
 from hellen_agent.beta.public.policy import PolicyEngine
 from hellen_agent.beta.public.roles import RoleRepository
 from hellen_agent.beta.public.sessions import SessionService
-from hellen_agent.psi.contracts.alpha import ChatResult, PolicySpec, RoleSpec
+from hellen_agent.psi.contracts.alpha import Approval, ChatResult, PolicySpec, RoleSpec
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +21,7 @@ class AgentRuntime:
 
     roles: RoleRepository
     policy: PolicyEngine
+    approvals: ApprovalRepository
     sessions: SessionService
 
     async def put_role(self, spec: RoleSpec) -> Entity:
@@ -40,6 +42,7 @@ class AgentRuntime:
         context_mode: ContextMode = ContextMode.DYNAMIC,
         budget: Budget | None = None,
         actor: Actor = Actor.USER,
+        approval_id: str | None = None,
     ) -> Session:
         return await self.sessions.create_session(
             role_id,
@@ -48,7 +51,17 @@ class AgentRuntime:
             context_mode=context_mode,
             budget=budget,
             actor=actor,
+            approval_id=approval_id,
         )
+
+    async def list_approvals(self) -> tuple[Approval, ...]:
+        return await self.approvals.list_approvals()
+
+    async def approve(self, approval_id: str) -> Approval:
+        return await self.approvals.approve(approval_id)
+
+    async def deny(self, approval_id: str, reason: str = "") -> Approval:
+        return await self.approvals.deny(approval_id, reason=reason)
 
     async def send(
         self,

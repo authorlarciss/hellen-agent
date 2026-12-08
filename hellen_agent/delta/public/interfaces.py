@@ -20,7 +20,7 @@ from hellen_ledger.psi.contracts.alpha import (
     TurnId,
 )
 
-from hellen_agent.psi.contracts.alpha import ChatRequest, ChatResult
+from hellen_agent.psi.contracts.alpha import Approval, ChatRequest, ChatResult
 
 
 class ISessionLog(Protocol):
@@ -78,6 +78,7 @@ class IAgentRuntime(Protocol):
         context_mode: ContextMode = ContextMode.DYNAMIC,
         budget: Budget | None = None,
         actor: Actor = Actor.USER,
+        approval_id: str | None = None,
     ) -> Session: ...
 
     async def list_sessions(self) -> tuple[Session, ...]: ...
@@ -89,6 +90,12 @@ class IAgentRuntime(Protocol):
     ) -> ChatResult: ...
 
     async def list_roles(self) -> tuple[Entity, ...]: ...
+
+    async def list_approvals(self) -> tuple[Approval, ...]: ...
+
+    async def approve(self, approval_id: str) -> Approval: ...
+
+    async def deny(self, approval_id: str, reason: str = "") -> Approval: ...
 
 
 class IResponder(Protocol):
