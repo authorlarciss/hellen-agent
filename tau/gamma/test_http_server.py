@@ -6,6 +6,7 @@ import asyncio
 import json
 import threading
 from collections.abc import Iterator
+from http.client import HTTPConnection
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -88,6 +89,40 @@ def test_server_routes(running: Running) -> None:
 
     status, _, body = get(port, "/api/v1/agent/missing")
     assert status == 404
+
+
+def test_stream_endpoint(tmp_path: Path) -> None:
+    runtime = asyncio.run(build_runtime(tmp_path / "ledger", tmp_path / "model"))
+    asyncio.run(runtime.put_role(RoleSpec(id="role-dev", model="echo")))
+    session = asyncio.run(runtime.create_session("role-dev", cwd="/work"))
+    server = serve(runtime, port=0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    try:
+        connection = HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            connection.request(
+                "POST",
+                f"/api/v1/agent/sessions/{session.id}/messages/stream",
+                body=json.dumps({"text": "hello"}),
+                headers={"Content-Type": "application/json", "X-Agent-Api": "1"},
+            )
+            response = connection.getresponse()
+            assert response.status == 200
+            content_type = response.getheader("Content-Type") or ""
+            assert content_type.startswith("text/event-stream")
+            body = response.read().decode()
+        finally:
+            connection.close()
+        lines = [line for line in body.splitlines() if line.startswith("data: ")]
+        assert len(lines) >= 3
+        assert '"type": "user"' in lines[0]
+        assert '"type": "done"' in lines[-1]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
 
 
 def test_auth_and_rate_limit(tmp_path: Path) -> None:

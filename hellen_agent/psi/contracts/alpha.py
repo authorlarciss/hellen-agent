@@ -16,6 +16,8 @@ from hellen_agent.alpha.public import RoleNotFoundError as RoleNotFoundError
 from hellen_agent.alpha.public import RoleSpec as RoleSpec
 from hellen_agent.alpha.public import RoleStoreError as RoleStoreError
 from hellen_agent.alpha.public import SessionNotFoundError as SessionNotFoundError
+from hellen_agent.alpha.public import StreamEvent as StreamEvent
+from hellen_agent.alpha.public import StreamKind as StreamKind
 
 __all__ = [
     "Approval",
@@ -31,6 +33,8 @@ __all__ = [
     "PolicySpec",
     "RoleNotFoundError",
     "RoleSpec",
+    "StreamEvent",
+    "StreamKind",
     "ResponderError",
     "RoleStoreError",
     "SessionNotFoundError",

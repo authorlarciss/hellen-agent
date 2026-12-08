@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import socket
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 
 from hellen_alphabet.psi.contracts.alpha import Actor, Address
@@ -31,10 +31,13 @@ from hellen_agent.psi.contracts.alpha import (
     ChatRequest,
     ChatResult,
     PolicyDeniedError,
+    ResponderError,
     RoleNotFoundError,
     SessionNotFoundError,
+    StreamEvent,
+    StreamKind,
 )
-from hellen_agent.psi.contracts.delta import IResponder, ISessionLog
+from hellen_agent.psi.contracts.delta import IResponder, ISessionLog, IStreamingResponder
 from hellen_agent.psi.contracts.iota import frame_id
 
 
@@ -142,6 +145,28 @@ class SessionService:
         *,
         actor: Actor = Actor.USER,
     ) -> ChatResult:
+        """Собрать поток целиком; для HTTP без SSE."""
+        user: Turn | None = None
+        agent: Turn | None = None
+        frame: str | None = None
+        async for event in self.send_stream(session_id, text, actor=actor):
+            if event.kind is StreamKind.USER:
+                user = event.turn
+            elif event.kind is StreamKind.DONE:
+                agent = event.turn
+                frame = event.frame_id
+        if user is None or agent is None or frame is None:
+            raise ResponderError("stream ended without a complete turn")
+        return ChatResult(user_turn=user, agent_turn=agent, frame_id=frame)
+
+    async def send_stream(
+        self,
+        session_id: SessionId,
+        text: str,
+        *,
+        actor: Actor = Actor.USER,
+    ) -> AsyncIterator[StreamEvent]:
+        """Поток: user-turn → delta* → agent-turn; lease держится до конца."""
         try:
             session = await self._log.session(session_id)
         except UnknownSessionError as error:
@@ -200,20 +225,34 @@ class SessionService:
                 history=turns,
                 prompt=prompt,
             )
-            reply = await self._responder.respond(request)
+            yield StreamEvent(StreamKind.USER, turn=user_turn)
+
+            parts: list[str] = []
+            if isinstance(self._responder, IStreamingResponder):
+                async for chunk in self._responder.stream(request):
+                    if chunk:
+                        parts.append(chunk)
+                        yield StreamEvent(StreamKind.DELTA, text=chunk)
+            else:
+                reply = await self._responder.respond(request)
+                parts.append(reply)
+                yield StreamEvent(StreamKind.DELTA, text=reply)
+
+            reply_text = "".join(parts)
+            if not reply_text.strip():
+                raise ResponderError("responder returned empty stream")
             agent_turn = await self._log.append_turn(
                 session_id,
                 author=TurnAuthor.AGENT,
-                text=reply,
+                text=reply_text,
                 now=self._clock(),
                 client_id=client_id,
                 parent_id=user_turn.id,
                 frame_id=frame,
             )
+            yield StreamEvent(StreamKind.DONE, turn=agent_turn, frame_id=frame)
         finally:
             await self._log.release(session_id, client_id=client_id, now=self._clock())
-
-        return ChatResult(user_turn=user_turn, agent_turn=agent_turn, frame_id=frame)
 
     async def history(self, session_id: SessionId) -> tuple[Turn, ...]:
         try:

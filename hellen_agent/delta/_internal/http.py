@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -53,6 +54,10 @@ class HttpResponder:
 
     async def respond(self, request: ChatRequest) -> str:
         return await asyncio.to_thread(self._respond, request)
+
+    async def stream(self, request: ChatRequest) -> AsyncIterator[str]:
+        """Первый срез: один кусок; реальный SSE — отдельный адаптер."""
+        yield await self.respond(request)
 
     def _respond(self, request: ChatRequest) -> str:
         payload = {

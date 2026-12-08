@@ -11,6 +11,7 @@ import asyncio
 import json
 import os
 import subprocess
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,10 @@ class CommandResponder:
 
     async def respond(self, request: ChatRequest) -> str:
         return await asyncio.to_thread(self._respond, request)
+
+    async def stream(self, request: ChatRequest) -> AsyncIterator[str]:
+        """Первый срез: один кусок; реальный SSE — отдельный адаптер."""
+        yield await self.respond(request)
 
     def _respond(self, request: ChatRequest) -> str:
         payload = {

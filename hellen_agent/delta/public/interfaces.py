@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from datetime import datetime
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from hellen_alphabet.psi.contracts.alpha import Actor
 from hellen_axis.psi.contracts.alpha import Entity
@@ -20,7 +21,7 @@ from hellen_ledger.psi.contracts.alpha import (
     TurnId,
 )
 
-from hellen_agent.psi.contracts.alpha import Approval, ChatRequest, ChatResult
+from hellen_agent.psi.contracts.alpha import Approval, ChatRequest, ChatResult, StreamEvent
 
 
 class ISessionLog(Protocol):
@@ -89,6 +90,10 @@ class IAgentRuntime(Protocol):
         self, session_id: SessionId, text: str, *, actor: Actor = Actor.USER
     ) -> ChatResult: ...
 
+    def stream(
+        self, session_id: SessionId, text: str, *, actor: Actor = Actor.USER
+    ) -> AsyncIterator[StreamEvent]: ...
+
     async def list_roles(self) -> tuple[Entity, ...]: ...
 
     async def list_approvals(self) -> tuple[Approval, ...]: ...
@@ -104,4 +109,11 @@ class IResponder(Protocol):
     async def respond(self, request: ChatRequest) -> str: ...
 
 
-__all__ = ["IAgentRuntime", "IResponder", "ISessionLog"]
+@runtime_checkable
+class IStreamingResponder(Protocol):
+    """Responder, умеющий отдавать ответ кусками."""
+
+    def stream(self, request: ChatRequest) -> AsyncIterator[str]: ...
+
+
+__all__ = ["IAgentRuntime", "IResponder", "ISessionLog", "IStreamingResponder"]

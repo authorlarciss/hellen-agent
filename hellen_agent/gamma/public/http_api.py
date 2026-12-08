@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -11,12 +12,14 @@ from hellen_axis.psi.contracts.iota import facet_to_data
 from hellen_ledger.psi.contracts.alpha import Budget, ContextMode, Session, SessionId, Turn
 
 from hellen_agent.psi.contracts.alpha import (
+    AgentError,
     Approval,
     ApprovalRequiredError,
     BudgetExceededError,
     PolicyDeniedError,
     RoleNotFoundError,
     SessionNotFoundError,
+    StreamKind,
 )
 from hellen_agent.psi.contracts.delta import IAgentRuntime
 
@@ -29,6 +32,7 @@ ENDPOINTS = (
     f"{BASE}/sessions",
     f"{BASE}/sessions/{{id}}/turns",
     f"{BASE}/sessions/{{id}}/messages",
+    f"{BASE}/sessions/{{id}}/messages/stream",
     f"{BASE}/roles",
     f"{BASE}/approvals",
     f"{BASE}/approvals/{{id}}/approve",
@@ -236,6 +240,38 @@ class AgentApi:
             approval_id=approval_id,
         )
         return Response(201, {"session": _session_data(session)})
+
+    async def stream(
+        self,
+        session_id: str,
+        body: dict[str, Any] | None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """SSE-события: user/delta/done/error; ошибки — данными, не статусом."""
+        if body is None or not isinstance(body.get("text"), str) or not body["text"].strip():
+            yield {"type": "error", "code": "bad_request", "message": "text required"}
+            return
+        try:
+            async for event in self.runtime.stream(SessionId(session_id), body["text"]):
+                if event.kind is StreamKind.USER and event.turn is not None:
+                    yield {"type": "user", "turn": _turn_data(event.turn)}
+                elif event.kind is StreamKind.DELTA:
+                    yield {"type": "delta", "text": event.text}
+                elif event.kind is StreamKind.DONE and event.turn is not None:
+                    yield {
+                        "type": "done",
+                        "turn": _turn_data(event.turn),
+                        "frame_id": event.frame_id,
+                    }
+        except AgentError as error:
+            payload = {
+                "type": "error",
+                "code": error.code.value,
+                "message": str(error),
+            }
+            approval_id = getattr(error, "approval_id", None)
+            if approval_id is not None:
+                payload["approval_id"] = approval_id
+            yield payload
 
     async def _message(self, session_id: str, body: dict[str, Any] | None) -> Response:
         if body is None:

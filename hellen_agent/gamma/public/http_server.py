@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hmac
 import ipaddress
 import json
@@ -118,8 +119,34 @@ def make_handler(
             if body is None and method == "POST":
                 self._send(400, {"error": {"code": "bad_request", "message": "json body required"}})
                 return
+            if method == "POST" and parsed.path.endswith("/messages/stream"):
+                self._stream(parsed.path, body)
+                return
             response = asyncio.run(api.handle(method, parsed.path, parsed.query, body))
             self._send(response.status, response.body)
+
+        def _stream(self, path: str, body: dict[str, Any] | None) -> None:
+            prefix = "/api/v1/agent/sessions/"
+            rest = path[len(prefix) :] if path.startswith(prefix) else ""
+            session_id, _, tail = rest.partition("/")
+            if not session_id or tail != "messages/stream":
+                self._send(404, {"error": {"code": "not_found", "message": "bad stream path"}})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header(API_HEADER, API_VERSION)
+            self.end_headers()
+
+            async def run() -> None:
+                async for event in api.stream(session_id, body):
+                    payload = json.dumps(event, ensure_ascii=False)
+                    self.wfile.write(f"data: {payload}\n\n".encode())
+                    self.wfile.flush()
+
+            with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                asyncio.run(run())
+            self.close_connection = True
 
         def _body(self) -> dict[str, Any] | None:
             length = self.headers.get("Content-Length")

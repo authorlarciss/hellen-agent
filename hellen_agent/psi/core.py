@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
 from hellen_alphabet.psi.contracts.alpha import Actor
@@ -12,7 +13,7 @@ from hellen_agent.beta.public.approvals import ApprovalRepository
 from hellen_agent.beta.public.policy import PolicyEngine
 from hellen_agent.beta.public.roles import RoleRepository
 from hellen_agent.beta.public.sessions import SessionService
-from hellen_agent.psi.contracts.alpha import Approval, ChatResult, PolicySpec, RoleSpec
+from hellen_agent.psi.contracts.alpha import Approval, ChatResult, PolicySpec, RoleSpec, StreamEvent
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +72,16 @@ class AgentRuntime:
         actor: Actor = Actor.USER,
     ) -> ChatResult:
         return await self.sessions.send(session_id, text, actor=actor)
+
+    async def stream(
+        self,
+        session_id: SessionId,
+        text: str,
+        *,
+        actor: Actor = Actor.USER,
+    ) -> AsyncIterator[StreamEvent]:
+        async for event in self.sessions.send_stream(session_id, text, actor=actor):
+            yield event
 
     async def history(self, session_id: SessionId) -> tuple[Turn, ...]:
         return await self.sessions.history(session_id)
