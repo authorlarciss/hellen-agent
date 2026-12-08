@@ -18,11 +18,19 @@ from hellen_ledger.psi.contracts.alpha import (
 )
 
 from hellen_agent.beta.public.approvals import ApprovalRepository
+from hellen_agent.beta.public.context_config import ContextConfigRepository
 from hellen_agent.beta.public.policy import PolicyEngine
 from hellen_agent.beta.public.roles import RoleRepository
 from hellen_agent.beta.public.sessions import SessionService
 from hellen_agent.beta.public.usage import UsageRepository
-from hellen_agent.psi.contracts.alpha import Approval, ChatResult, PolicySpec, RoleSpec, StreamEvent
+from hellen_agent.psi.contracts.alpha import (
+    Approval,
+    ChatResult,
+    ContextSettings,
+    PolicySpec,
+    RoleSpec,
+    StreamEvent,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +41,7 @@ class AgentRuntime:
     policy: PolicyEngine
     approvals: ApprovalRepository
     usage: UsageRepository
+    context: ContextConfigRepository
     sessions: SessionService
 
     async def put_role(self, spec: RoleSpec) -> Entity:
@@ -64,6 +73,15 @@ class AgentRuntime:
             actor=actor,
             approval_id=approval_id,
         )
+
+    async def context_settings(self, session_id: SessionId) -> ContextSettings:
+        session = await self.sessions.session(session_id)
+        return await self.context.get(session_id, session.context_mode)
+
+    async def set_context(
+        self, session_id: SessionId, settings: ContextSettings
+    ) -> ContextSettings:
+        return await self.context.set(session_id, settings)
 
     async def total_usage(self, session_id: SessionId) -> int:
         return await self.usage.total_for_session(session_id)

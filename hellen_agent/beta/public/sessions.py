@@ -19,11 +19,12 @@ from hellen_ledger.psi.contracts.alpha import (
     TurnId,
     UnknownSessionError,
 )
-from hellen_ledger.psi.contracts.beta import active_pins, effects_from, turns_from
+from hellen_ledger.psi.contracts.beta import active_pins, effects_from, line, turns_from
 from hellen_ledger.psi.contracts.iota import new_client_id, new_session_id
 
 from hellen_agent.beta.public.approvals import ApprovalRepository
 from hellen_agent.beta.public.context import assemble_prompt
+from hellen_agent.beta.public.context_config import ContextConfigRepository
 from hellen_agent.beta.public.policy import PolicyEngine
 from hellen_agent.beta.public.roles import RoleRepository
 from hellen_agent.beta.public.usage import UsageRepository
@@ -58,6 +59,7 @@ class SessionService:
         policy: PolicyEngine,
         approvals: ApprovalRepository,
         usage: UsageRepository,
+        context: ContextConfigRepository,
         responder: IResponder,
         *,
         clock: Callable[[], datetime] = _clock,
@@ -70,6 +72,7 @@ class SessionService:
         self._policy = policy
         self._approvals = approvals
         self._usage = usage
+        self._context = context
         self._responder = responder
         self._clock = clock
         self._host = host or socket.gethostname()
@@ -161,10 +164,11 @@ class SessionService:
             raise RoleNotFoundError(f"role {role_id!r} not found")
 
         records = await self._log.read(session_id)
-        turns = turns_from(records, session_id)
+        turns = line(turns_from(records, session_id))
         pins = active_pins(records, session_id)
         effects = effects_from(records, session_id)
         dyn = await self._log.dyn(session_id)
+        settings = await self._context.get(session_id, session.context_mode)
         decision = await self._policy.decide(role, actor, session.budget)
         if not decision.allowed:
             raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
@@ -207,6 +211,8 @@ class SessionService:
                 pins=pins,
                 effects=effects,
                 dyn=dyn,
+                mode=settings.mode,
+                raw_tail=settings.raw_tail,
             )
             frame = frame_id(
                 session_id=str(session.id),
@@ -264,10 +270,11 @@ class SessionService:
             raise RoleNotFoundError(f"role {role_id!r} not found")
 
         records = await self._log.read(session_id)
-        turns = turns_from(records, session_id)
+        turns = line(turns_from(records, session_id))
         pins = active_pins(records, session_id)
         effects = effects_from(records, session_id)
         dyn = await self._log.dyn(session_id)
+        settings = await self._context.get(session_id, session.context_mode)
         decision = await self._policy.decide(role, actor, session.budget)
         if not decision.allowed:
             raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
@@ -311,6 +318,8 @@ class SessionService:
                 pins=pins,
                 effects=effects,
                 dyn=dyn,
+                mode=settings.mode,
+                raw_tail=settings.raw_tail,
             )
             frame = frame_id(
                 session_id=str(session.id),
@@ -404,6 +413,19 @@ class SessionService:
 
     async def summaries(self, session_id: SessionId) -> tuple[DynTurn, ...]:
         return await self._log.dyn(session_id)
+
+    async def session(self, session_id: SessionId) -> Session:
+        try:
+            return await self._log.session(session_id)
+        except UnknownSessionError as error:
+            raise SessionNotFoundError(f"session {session_id!r} not found") from error
+
+    async def line(self, session_id: SessionId) -> tuple[Turn, ...]:
+        try:
+            records = await self._log.read(session_id)
+        except UnknownSessionError as error:
+            raise SessionNotFoundError(f"session {session_id!r} not found") from error
+        return line(turns_from(records, session_id))
 
     async def history(self, session_id: SessionId) -> tuple[Turn, ...]:
         try:

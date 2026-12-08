@@ -6,6 +6,11 @@ from hellen_agent.beta.public.approvals import APPROVAL_AXES as APPROVAL_AXES
 from hellen_agent.beta.public.approvals import KIND_APPROVAL as KIND_APPROVAL
 from hellen_agent.beta.public.approvals import ApprovalRepository as ApprovalRepository
 from hellen_agent.beta.public.context import assemble_prompt as assemble_prompt
+from hellen_agent.beta.public.context_config import CONTEXT_AXES as CONTEXT_AXES
+from hellen_agent.beta.public.context_config import KIND_CONTEXT as KIND_CONTEXT
+from hellen_agent.beta.public.context_config import (
+    ContextConfigRepository as ContextConfigRepository,
+)
 from hellen_agent.beta.public.policy import PolicyEngine as PolicyEngine
 from hellen_agent.beta.public.roles import KIND_POLICY as KIND_POLICY
 from hellen_agent.beta.public.roles import KIND_ROLE as KIND_ROLE
@@ -19,6 +24,9 @@ from hellen_agent.beta.public.usage import USAGE_AXES as USAGE_AXES
 from hellen_agent.beta.public.usage import UsageRepository as UsageRepository
 
 __all__ = [
+    "CONTEXT_AXES",
+    "KIND_CONTEXT",
+    "ContextConfigRepository",
     "assemble_prompt",
     "APPROVAL_AXES",
     "KIND_APPROVAL",

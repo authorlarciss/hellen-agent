@@ -26,6 +26,7 @@ from hellen_agent.psi.contracts.alpha import (
     Approval,
     ChatRequest,
     ChatResult,
+    ContextSettings,
     ResponderReply,
     StreamChunk,
     StreamEvent,
@@ -119,6 +120,12 @@ class IAgentRuntime(Protocol):
     async def write_summary(self, session_id: SessionId, turn_id: TurnId, text: str) -> DynTurn: ...
 
     async def summaries(self, session_id: SessionId) -> tuple[DynTurn, ...]: ...
+
+    async def context_settings(self, session_id: SessionId) -> ContextSettings: ...
+
+    async def set_context(
+        self, session_id: SessionId, settings: ContextSettings
+    ) -> ContextSettings: ...
 
     async def list_approvals(self) -> tuple[Approval, ...]: ...
 

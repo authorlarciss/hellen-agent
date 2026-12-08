@@ -10,6 +10,7 @@ from hellen_axis.psi.contracts.delta import DeltaResolver
 from hellen_ledger.psi.bootstrap import build_ledger
 
 from hellen_agent.beta.public.approvals import ApprovalRepository
+from hellen_agent.beta.public.context_config import ContextConfigRepository
 from hellen_agent.beta.public.policy import PolicyEngine
 from hellen_agent.beta.public.roles import RoleRepository
 from hellen_agent.beta.public.sessions import SessionService
@@ -39,6 +40,8 @@ async def build_runtime(
     await approvals.ensure_schema()
     usage = UsageRepository(storage, clock=clock)
     await usage.ensure_schema()
+    context = ContextConfigRepository(storage, clock=clock)
+    await context.ensure_schema()
     policy = PolicyEngine(roles)
     resolver = AgentResolver()
     sessions = SessionService(
@@ -47,6 +50,7 @@ async def build_runtime(
         policy,
         approvals,
         usage,
+        context,
         responder or resolver.make_echo_responder(),
         clock=clock,
     )
@@ -55,6 +59,7 @@ async def build_runtime(
         policy=policy,
         approvals=approvals,
         usage=usage,
+        context=context,
         sessions=sessions,
     )
 

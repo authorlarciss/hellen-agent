@@ -154,3 +154,31 @@ async def test_summary_routes(tmp_path: Path) -> None:
         "POST", f"/api/v1/agent/sessions/{session.id}/turns/missing/summary", "", {"text": "x"}
     )
     assert bad.status == 404
+
+
+async def test_context_settings_routes(tmp_path: Path) -> None:
+    runtime = await build_runtime(tmp_path / "ledger", tmp_path / "model")
+    await runtime.put_role(RoleSpec(id="role-dev", model="echo"))
+    session = await runtime.create_session("role-dev", cwd="/work")
+    api = AgentApi(runtime)
+
+    current = await api.handle("GET", f"/api/v1/agent/sessions/{session.id}/context", "")
+    assert current.status == 200
+    assert current.body["context"] == {"mode": "dynamic", "raw_tail": 6}
+
+    saved = await api.handle(
+        "POST",
+        f"/api/v1/agent/sessions/{session.id}/context",
+        "",
+        {"mode": "static", "raw_tail": 2},
+    )
+    assert saved.status == 200
+    assert saved.body["context"] == {"mode": "static", "raw_tail": 2}
+
+    bad = await api.handle(
+        "POST",
+        f"/api/v1/agent/sessions/{session.id}/context",
+        "",
+        {"mode": "nope"},
+    )
+    assert bad.status == 400

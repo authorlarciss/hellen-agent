@@ -14,7 +14,12 @@ from typing import Any
 from hellen_alphabet.psi.contracts.alpha import Actor
 from hellen_ledger.psi.contracts.alpha import Budget, ContextMode, SessionId, TurnId
 
-from hellen_agent.psi.contracts.alpha import ApprovalRequiredError, PolicySpec, RoleSpec
+from hellen_agent.psi.contracts.alpha import (
+    ApprovalRequiredError,
+    ContextSettings,
+    PolicySpec,
+    RoleSpec,
+)
 from hellen_agent.psi.contracts.delta import AgentResolver, IResponder
 from hellen_agent.psi.contracts.mu import __version__
 
@@ -89,6 +94,15 @@ def _parser() -> argparse.ArgumentParser:
     summary_write.add_argument("--text", required=True)
     summary_list = summary_commands.add_parser("list", help="активные выжимки")
     summary_list.add_argument("--session", required=True)
+
+    context = commands.add_parser("context")
+    context_commands = context.add_subparsers(dest="context_command", required=True)
+    context_get = context_commands.add_parser("get")
+    context_get.add_argument("--session", required=True)
+    context_set = context_commands.add_parser("set")
+    context_set.add_argument("--session", required=True)
+    context_set.add_argument("--mode", choices=("dynamic", "static"), required=True)
+    context_set.add_argument("--raw-tail", type=int, default=6)
 
     approval = commands.add_parser("approval")
     approval_commands = approval.add_subparsers(dest="approval_command", required=True)
@@ -240,6 +254,20 @@ async def _run(namespace: argparse.Namespace, runtime_factory: RuntimeFactory) -
     if namespace.command == "summary" and namespace.summary_command == "list":
         for summary in await runtime.summaries(SessionId(namespace.session)):
             print(f"{summary.id}\t{summary.static_turn_id}\t{summary.text}")
+        return 0
+    if namespace.command == "context" and namespace.context_command == "get":
+        settings = await runtime.context_settings(SessionId(namespace.session))
+        print(f"{settings.mode.value}\t{settings.raw_tail}")
+        return 0
+    if namespace.command == "context" and namespace.context_command == "set":
+        settings = await runtime.set_context(
+            SessionId(namespace.session),
+            ContextSettings(
+                mode=ContextMode(namespace.mode),
+                raw_tail=namespace.raw_tail,
+            ),
+        )
+        print(f"{settings.mode.value}\t{settings.raw_tail}")
         return 0
     if namespace.command == "approval" and namespace.approval_command == "list":
         for approval in await runtime.list_approvals():

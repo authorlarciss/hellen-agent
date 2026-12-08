@@ -106,3 +106,29 @@ def test_cli_summary_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     assert "short" in capsys.readouterr().out
     assert run(args(tmp_path, "summary", "list", "--session", session_id)) == 0
     assert "short" in capsys.readouterr().out
+
+
+def test_cli_context_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(args(tmp_path, "role", "add", "--id", "role-dev", "--model", "echo")) == 0
+    capsys.readouterr()
+    assert run(args(tmp_path, "session", "create", "--role", "role-dev", "--cwd", "/work")) == 0
+    session_id = capsys.readouterr().out.split("\t")[0]
+    assert run(args(tmp_path, "context", "get", "--session", session_id)) == 0
+    assert "dynamic" in capsys.readouterr().out
+    assert (
+        run(
+            args(
+                tmp_path,
+                "context",
+                "set",
+                "--session",
+                session_id,
+                "--mode",
+                "static",
+                "--raw-tail",
+                "2",
+            )
+        )
+        == 0
+    )
+    assert "static\t2" in capsys.readouterr().out

@@ -8,6 +8,7 @@ from pathlib import Path
 from hellen_agent.psi.bootstrap import build_runtime
 from hellen_agent.psi.contracts.alpha import (
     ChatRequest,
+    ContextSettings,
     ResponderReply,
     RoleSpec,
     StreamChunk,
@@ -43,6 +44,7 @@ async def test_agent_summary_replaces_turn(tmp_path: Path) -> None:
     turns = await runtime.history(session.id)
     user_turn = turns[0]
     await runtime.write_summary(session.id, user_turn.id, "short hello")
+    await runtime.set_context(session.id, ContextSettings(raw_tail=0))
     await runtime.send(session.id, "again")
 
     assert "user [summary]: short hello" in responder.prompts[1]

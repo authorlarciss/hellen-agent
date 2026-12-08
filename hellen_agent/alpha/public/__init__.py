@@ -8,6 +8,7 @@ from hellen_agent.alpha.public.chat import ChatRequest as ChatRequest
 from hellen_agent.alpha.public.chat import ChatResult as ChatResult
 from hellen_agent.alpha.public.chat import ResponderReply as ResponderReply
 from hellen_agent.alpha.public.chat import StreamChunk as StreamChunk
+from hellen_agent.alpha.public.context import ContextSettings as ContextSettings
 from hellen_agent.alpha.public.errors import AgentError as AgentError
 from hellen_agent.alpha.public.errors import ApprovalRequiredError as ApprovalRequiredError
 from hellen_agent.alpha.public.errors import BudgetExceededError as BudgetExceededError
@@ -25,6 +26,7 @@ from hellen_agent.alpha.public.stream import StreamKind as StreamKind
 from hellen_agent.alpha.public.usage import TokenUsage as TokenUsage
 
 __all__ = [
+    "ContextSettings",
     "Approval",
     "ApprovalStatus",
     "AgentError",

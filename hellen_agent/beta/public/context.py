@@ -7,7 +7,15 @@
 from __future__ import annotations
 
 from hellen_axis.psi.contracts.alpha import CategoricalValue, Entity, MeasurableValue, TextValue
-from hellen_ledger.psi.contracts.alpha import DynAuthor, DynTurn, Effect, Pin, Session, Turn
+from hellen_ledger.psi.contracts.alpha import (
+    ContextMode,
+    DynAuthor,
+    DynTurn,
+    Effect,
+    Pin,
+    Session,
+    Turn,
+)
 
 
 def _text(entity: Entity, axis: str) -> str:
@@ -39,6 +47,8 @@ def assemble_prompt(
     pins: tuple[Pin, ...] = (),
     effects: tuple[Effect, ...] = (),
     dyn: tuple[DynTurn, ...] = (),
+    mode: ContextMode = ContextMode.DYNAMIC,
+    raw_tail: int = 0,
 ) -> str:
     """Детерминированный текст: роль, пины, эффекты, история, запрос."""
     lines = [
@@ -51,6 +61,8 @@ def assemble_prompt(
         f"model: {_text(role, 'model') or '-'}",
         f"tools: {_tools(role) or '-'}",
         f"max_depth: {_number(role, 'max_depth') or '-'}",
+        f"context_mode: {mode.value}",
+        f"raw_tail: {raw_tail}",
         "persona:",
         _text(role, "persona") or "-",
     ]
@@ -67,8 +79,9 @@ def assemble_prompt(
         summary.static_turn_id: summary for summary in dyn if summary.author is DynAuthor.AGENT
     }
     lines.append("history:")
-    for turn in history:
-        summary = summaries.get(turn.id)
+    tail_start = 0 if mode is ContextMode.STATIC else max(0, len(history) - raw_tail)
+    for index, turn in enumerate(history):
+        summary = summaries.get(turn.id) if index < tail_start else None
         if summary is not None:
             lines.append(f"{turn.author.value} [summary]: {summary.text}")
         else:

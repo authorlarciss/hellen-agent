@@ -24,6 +24,7 @@ from hellen_agent.psi.contracts.alpha import (
     Approval,
     ApprovalRequiredError,
     BudgetExceededError,
+    ContextSettings,
     PolicyDeniedError,
     RoleNotFoundError,
     SessionNotFoundError,
@@ -43,6 +44,7 @@ ENDPOINTS = (
     f"{BASE}/sessions/{{id}}/messages",
     f"{BASE}/sessions/{{id}}/messages/stream",
     f"{BASE}/sessions/{{id}}/summaries",
+    f"{BASE}/sessions/{{id}}/context",
     f"{BASE}/sessions/{{id}}/turns/{{turn}}/summary",
     f"{BASE}/roles",
     f"{BASE}/approvals",
@@ -61,6 +63,10 @@ class Response:
 
 def _error(status: int, code: str, message: str) -> Response:
     return Response(status=status, body={"error": {"code": code, "message": message}})
+
+
+def _context_data(settings: ContextSettings) -> dict[str, Any]:
+    return {"mode": settings.mode.value, "raw_tail": settings.raw_tail}
 
 
 def _dyn_data(dyn: DynTurn) -> dict[str, Any]:
@@ -237,6 +243,11 @@ class AgentApi:
                         "turns": [_turn_data(turn) for turn in turns],
                     },
                 )
+            if method == "GET" and tail == "context":
+                settings = await self.runtime.context_settings(SessionId(session_id))
+                return Response(200, {"context": _context_data(settings)})
+            if method == "POST" and tail == "context":
+                return await self._context(session_id, body)
             if method == "GET" and tail == "summaries":
                 summaries = await self.runtime.summaries(SessionId(session_id))
                 return Response(
@@ -256,6 +267,25 @@ class AgentApi:
             return _error(404, "not_found", "unknown session route")
 
         return _error(404, "not_found", "unknown route")
+
+    async def _context(
+        self,
+        session_id: str,
+        body: dict[str, Any] | None,
+    ) -> Response:
+        if body is None:
+            return _error(400, "bad_request", "json body required")
+        mode = body.get("mode")
+        tail = body.get("raw_tail", 6)
+        try:
+            settings = ContextSettings(
+                mode=ContextMode(str(mode)),
+                raw_tail=int(tail),
+            )
+        except (TypeError, ValueError) as error:
+            return _error(400, "bad_request", f"bad context settings: {error}")
+        saved = await self.runtime.set_context(SessionId(session_id), settings)
+        return Response(200, {"context": _context_data(saved)})
 
     async def _summary(
         self,
