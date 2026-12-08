@@ -36,8 +36,16 @@ def running(tmp_path: Path) -> Iterator[Running]:
         thread.join(timeout=5)
 
 
-def get(port: int, path: str, *, header: bool = True) -> tuple[int, dict[str, str], bytes]:
+def get(
+    port: int,
+    path: str,
+    *,
+    header: bool = True,
+    token: str | None = None,
+) -> tuple[int, dict[str, str], bytes]:
     headers = {"X-Agent-Api": "1"} if header else {}
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
     try:
         with urlopen(  # noqa: S310
             Request(f"http://127.0.0.1:{port}{path}", headers=headers), timeout=5
@@ -80,3 +88,26 @@ def test_server_routes(running: Running) -> None:
 
     status, _, body = get(port, "/api/v1/agent/missing")
     assert status == 404
+
+
+def test_auth_and_rate_limit(tmp_path: Path) -> None:
+    runtime = asyncio.run(build_runtime(tmp_path / "ledger", tmp_path / "model"))
+    server = serve(runtime, port=0, token="secret", rate_limit=2)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    try:
+        assert get(port, "/api/v1/agent/sessions")[0] == 401
+        assert get(port, "/api/v1/agent/health", token=None)[0] == 200
+        assert get(port, "/api/v1/agent/sessions", token="secret")[0] == 200
+        assert get(port, "/api/v1/agent/sessions", token="secret")[0] == 429
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_non_loopback_without_token_is_rejected(tmp_path: Path) -> None:
+    runtime = asyncio.run(build_runtime(tmp_path / "ledger", tmp_path / "model"))
+    with pytest.raises(ValueError, match="non-loopback"):
+        serve(runtime, host="0.0.0.0", port=0, token=None)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -90,6 +91,8 @@ def _parser() -> argparse.ArgumentParser:
     serve = commands.add_parser("serve", help="HTTP API для AgentPanel")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8767)
+    serve.add_argument("--token", default=os.environ.get("HELLEN_AGENT_TOKEN"))
+    serve.add_argument("--rate-limit", type=int, default=60)
     return parser
 
 
@@ -180,7 +183,13 @@ async def _run(namespace: argparse.Namespace, runtime_factory: RuntimeFactory) -
     if namespace.command == "serve":
         from hellen_agent.gamma.public.http_server import serve
 
-        server = serve(runtime, host=namespace.host, port=namespace.port)
+        server = serve(
+            runtime,
+            host=namespace.host,
+            port=namespace.port,
+            token=namespace.token,
+            rate_limit=namespace.rate_limit,
+        )
         print(f"hellen-agent: http://{namespace.host}:{namespace.port}/api/v1/agent/")
         try:
             server.serve_forever()
