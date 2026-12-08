@@ -90,8 +90,21 @@ python -m hellen_agent.main ... summary list --session <s>
 HTTP: `POST /api/v1/agent/sessions/{id}/turns/{turn}/summary`,
 `GET /api/v1/agent/sessions/{id}/summaries`.
 
-Это per-turn слой. Автоматической суммаризации и окна «свежие сырые +
-старые выжимки» пока нет — следующий шаг.
+Режим и окно:
+
+```bash
+context get  --session <s>
+context set  --session <s> --mode dynamic --raw-tail 6
+context set  --session <s> --mode static
+```
+
+- `dynamic`: старые турны — agent-выжимки, последние `raw_tail` — сырые;
+- `static`: всё сырое, выжимки игнорируются;
+- переключение не ретроактивно: выжимки сохраняются, меняется только
+  сборка prompt;
+- prompt берёт **текущую линию** турнов, а не все ветки.
+
+Автоматического суммаризатора и range summaries пока нет — следующий шаг.
 
 ## Что умеет
 
