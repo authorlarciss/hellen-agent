@@ -21,7 +21,14 @@ from hellen_ledger.psi.contracts.alpha import (
     TurnId,
 )
 
-from hellen_agent.psi.contracts.alpha import Approval, ChatRequest, ChatResult, StreamEvent
+from hellen_agent.psi.contracts.alpha import (
+    Approval,
+    ChatRequest,
+    ChatResult,
+    ResponderReply,
+    StreamChunk,
+    StreamEvent,
+)
 
 
 class ISessionLog(Protocol):
@@ -106,14 +113,14 @@ class IAgentRuntime(Protocol):
 class IResponder(Protocol):
     """Кто производит ответ агента; в первом срезе — echo."""
 
-    async def respond(self, request: ChatRequest) -> str: ...
+    async def respond(self, request: ChatRequest) -> ResponderReply: ...
 
 
 @runtime_checkable
 class IStreamingResponder(Protocol):
     """Responder, умеющий отдавать ответ кусками."""
 
-    def stream(self, request: ChatRequest) -> AsyncIterator[str]: ...
+    def stream(self, request: ChatRequest) -> AsyncIterator[StreamChunk]: ...
 
 
 __all__ = ["IAgentRuntime", "IResponder", "ISessionLog", "IStreamingResponder"]

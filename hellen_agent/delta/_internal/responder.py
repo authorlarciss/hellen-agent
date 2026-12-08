@@ -4,19 +4,19 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 
-from hellen_agent.psi.contracts.alpha import ChatRequest
+from hellen_agent.psi.contracts.alpha import ChatRequest, ResponderReply, StreamChunk
 
 
 class EchoResponder:
     """Детерминированный ответ: `echo: <текст>`."""
 
-    async def respond(self, request: ChatRequest) -> str:
-        return f"echo: {request.user_turn.text}"
+    async def respond(self, request: ChatRequest) -> ResponderReply:
+        return ResponderReply(text=f"echo: {request.user_turn.text}")
 
-    async def stream(self, request: ChatRequest) -> AsyncIterator[str]:
-        text = await self.respond(request)
+    async def stream(self, request: ChatRequest) -> AsyncIterator[StreamChunk]:
+        text = (await self.respond(request)).text
         for start in range(0, len(text), 8):
-            yield text[start : start + 8]
+            yield StreamChunk(text=text[start : start + 8])
 
 
 __all__ = ["EchoResponder"]

@@ -51,7 +51,12 @@ class FakeModel(BaseHTTPRequestHandler):
                                 "content": "http:" + body["messages"][0]["content"].splitlines()[0]
                             }
                         }
-                    ]
+                    ],
+                    "usage": {
+                        "prompt_tokens": 2,
+                        "completion_tokens": 3,
+                        "total_tokens": 5,
+                    },
                 }
             ).encode()
         self.send_response(200)
@@ -94,6 +99,8 @@ async def test_http_responder_sends_prompt_and_auth(model: str, tmp_path: Path) 
     session = await runtime.create_session("role-dev", cwd="/work")
     result = await runtime.send(session.id, "hello")
     assert result.agent_turn.text == "http:HELLEN CONTEXT v1"
+    assert result.usage is not None
+    assert result.usage.total_tokens == 5
     call = FakeModel.calls[-1]
     assert call["auth"] == "Bearer secret"
     assert call["body"]["model"] == "test-model"

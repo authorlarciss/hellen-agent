@@ -4,13 +4,16 @@ from hellen_agent.beta.public import APPROVAL_AXES as APPROVAL_AXES
 from hellen_agent.beta.public import KIND_APPROVAL as KIND_APPROVAL
 from hellen_agent.beta.public import KIND_POLICY as KIND_POLICY
 from hellen_agent.beta.public import KIND_ROLE as KIND_ROLE
+from hellen_agent.beta.public import KIND_USAGE as KIND_USAGE
 from hellen_agent.beta.public import POLICY_AXES as POLICY_AXES
 from hellen_agent.beta.public import ROLE_AXES as ROLE_AXES
 from hellen_agent.beta.public import ROLE_SCHEMA as ROLE_SCHEMA
+from hellen_agent.beta.public import USAGE_AXES as USAGE_AXES
 from hellen_agent.beta.public import ApprovalRepository as ApprovalRepository
 from hellen_agent.beta.public import PolicyEngine as PolicyEngine
 from hellen_agent.beta.public import RoleRepository as RoleRepository
 from hellen_agent.beta.public import SessionService as SessionService
+from hellen_agent.beta.public import UsageRepository as UsageRepository
 from hellen_agent.beta.public import assemble_prompt as assemble_prompt
 
 __all__ = [
@@ -26,4 +29,7 @@ __all__ = [
     "PolicyEngine",
     "RoleRepository",
     "SessionService",
+    "KIND_USAGE",
+    "USAGE_AXES",
+    "UsageRepository",
 ]

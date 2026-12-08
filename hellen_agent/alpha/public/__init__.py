@@ -6,6 +6,8 @@ from hellen_agent.alpha.public.approvals import Approval as Approval
 from hellen_agent.alpha.public.approvals import ApprovalStatus as ApprovalStatus
 from hellen_agent.alpha.public.chat import ChatRequest as ChatRequest
 from hellen_agent.alpha.public.chat import ChatResult as ChatResult
+from hellen_agent.alpha.public.chat import ResponderReply as ResponderReply
+from hellen_agent.alpha.public.chat import StreamChunk as StreamChunk
 from hellen_agent.alpha.public.errors import AgentError as AgentError
 from hellen_agent.alpha.public.errors import ApprovalRequiredError as ApprovalRequiredError
 from hellen_agent.alpha.public.errors import BudgetExceededError as BudgetExceededError
@@ -20,6 +22,7 @@ from hellen_agent.alpha.public.policy import PolicySpec as PolicySpec
 from hellen_agent.alpha.public.roles import RoleSpec as RoleSpec
 from hellen_agent.alpha.public.stream import StreamEvent as StreamEvent
 from hellen_agent.alpha.public.stream import StreamKind as StreamKind
+from hellen_agent.alpha.public.usage import TokenUsage as TokenUsage
 
 __all__ = [
     "Approval",
@@ -34,9 +37,12 @@ __all__ = [
     "PolicyDeniedError",
     "PolicySpec",
     "RoleNotFoundError",
+    "ResponderReply",
     "RoleSpec",
+    "StreamChunk",
     "StreamEvent",
     "StreamKind",
+    "TokenUsage",
     "ResponderError",
     "RoleStoreError",
     "SessionNotFoundError",

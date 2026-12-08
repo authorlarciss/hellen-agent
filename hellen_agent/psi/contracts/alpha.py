@@ -12,12 +12,15 @@ from hellen_agent.alpha.public import PolicyDecision as PolicyDecision
 from hellen_agent.alpha.public import PolicyDeniedError as PolicyDeniedError
 from hellen_agent.alpha.public import PolicySpec as PolicySpec
 from hellen_agent.alpha.public import ResponderError as ResponderError
+from hellen_agent.alpha.public import ResponderReply as ResponderReply
 from hellen_agent.alpha.public import RoleNotFoundError as RoleNotFoundError
 from hellen_agent.alpha.public import RoleSpec as RoleSpec
 from hellen_agent.alpha.public import RoleStoreError as RoleStoreError
 from hellen_agent.alpha.public import SessionNotFoundError as SessionNotFoundError
+from hellen_agent.alpha.public import StreamChunk as StreamChunk
 from hellen_agent.alpha.public import StreamEvent as StreamEvent
 from hellen_agent.alpha.public import StreamKind as StreamKind
+from hellen_agent.alpha.public import TokenUsage as TokenUsage
 
 __all__ = [
     "Approval",
@@ -32,9 +35,12 @@ __all__ = [
     "PolicyDeniedError",
     "PolicySpec",
     "RoleNotFoundError",
+    "ResponderReply",
     "RoleSpec",
+    "StreamChunk",
     "StreamEvent",
     "StreamKind",
+    "TokenUsage",
     "ResponderError",
     "RoleStoreError",
     "SessionNotFoundError",

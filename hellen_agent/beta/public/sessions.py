@@ -24,6 +24,7 @@ from hellen_agent.beta.public.approvals import ApprovalRepository
 from hellen_agent.beta.public.context import assemble_prompt
 from hellen_agent.beta.public.policy import PolicyEngine
 from hellen_agent.beta.public.roles import RoleRepository
+from hellen_agent.beta.public.usage import UsageRepository
 from hellen_agent.psi.contracts.alpha import (
     ApprovalRequiredError,
     ApprovalStatus,
@@ -54,6 +55,7 @@ class SessionService:
         roles: RoleRepository,
         policy: PolicyEngine,
         approvals: ApprovalRepository,
+        usage: UsageRepository,
         responder: IResponder,
         *,
         clock: Callable[[], datetime] = _clock,
@@ -65,6 +67,7 @@ class SessionService:
         self._roles = roles
         self._policy = policy
         self._approvals = approvals
+        self._usage = usage
         self._responder = responder
         self._clock = clock
         self._host = host or socket.gethostname()
@@ -165,6 +168,10 @@ class SessionService:
             and len(turns) >= session.budget.turns
         ):
             raise BudgetExceededError(f"session {session_id!r} turns budget exhausted")
+        if session.budget is not None and session.budget.tokens_in is not None:
+            used = await self._usage.total_for_session(session_id)
+            if used >= session.budget.tokens_in:
+                raise BudgetExceededError(f"session {session_id!r} token budget exhausted")
 
         now = self._clock()
         client_id = new_client_id()
@@ -207,16 +214,23 @@ class SessionService:
             agent_turn = await self._log.append_turn(
                 session_id,
                 author=TurnAuthor.AGENT,
-                text=reply,
+                text=reply.text,
                 now=self._clock(),
                 client_id=client_id,
                 parent_id=user_turn.id,
                 frame_id=frame,
             )
+            if reply.usage is not None:
+                await self._usage.record(session_id, agent_turn.id, reply.usage)
         finally:
             await self._log.release(session_id, client_id=client_id, now=self._clock())
 
-        return ChatResult(user_turn=user_turn, agent_turn=agent_turn, frame_id=frame)
+        return ChatResult(
+            user_turn=user_turn,
+            agent_turn=agent_turn,
+            frame_id=frame,
+            usage=reply.usage,
+        )
 
     async def send_stream(
         self,
@@ -246,6 +260,10 @@ class SessionService:
             and len(turns) >= session.budget.turns
         ):
             raise BudgetExceededError(f"session {session_id!r} turns budget exhausted")
+        if session.budget is not None and session.budget.tokens_in is not None:
+            used = await self._usage.total_for_session(session_id)
+            if used >= session.budget.tokens_in:
+                raise BudgetExceededError(f"session {session_id!r} token budget exhausted")
 
         now = self._clock()
         client_id = new_client_id()
@@ -287,15 +305,19 @@ class SessionService:
             yield StreamEvent(StreamKind.USER, turn=user_turn)
 
             parts: list[str] = []
+            usage = None
             if isinstance(self._responder, IStreamingResponder):
                 async for chunk in self._responder.stream(request):
-                    if chunk:
-                        parts.append(chunk)
-                        yield StreamEvent(StreamKind.DELTA, text=chunk)
+                    if chunk.usage is not None:
+                        usage = chunk.usage
+                    if chunk.text:
+                        parts.append(chunk.text)
+                        yield StreamEvent(StreamKind.DELTA, text=chunk.text)
             else:
                 reply = await self._responder.respond(request)
-                parts.append(reply)
-                yield StreamEvent(StreamKind.DELTA, text=reply)
+                parts.append(reply.text)
+                usage = reply.usage
+                yield StreamEvent(StreamKind.DELTA, text=reply.text)
 
             reply_text = "".join(parts)
             if not reply_text.strip():
@@ -309,7 +331,14 @@ class SessionService:
                 parent_id=user_turn.id,
                 frame_id=frame,
             )
-            yield StreamEvent(StreamKind.DONE, turn=agent_turn, frame_id=frame)
+            if usage is not None:
+                await self._usage.record(session_id, agent_turn.id, usage)
+            yield StreamEvent(
+                StreamKind.DONE,
+                turn=agent_turn,
+                frame_id=frame,
+                usage=usage,
+            )
         finally:
             await self._log.release(session_id, client_id=client_id, now=self._clock())
 

@@ -20,6 +20,7 @@ from hellen_agent.psi.contracts.alpha import (
     RoleNotFoundError,
     SessionNotFoundError,
     StreamKind,
+    TokenUsage,
 )
 from hellen_agent.psi.contracts.delta import IAgentRuntime
 
@@ -69,6 +70,16 @@ def _session_data(session: Session) -> dict[str, Any]:
             "minutes": session.budget.minutes,
         },
         "created_at": session.created_at.isoformat(),
+    }
+
+
+def _usage_data(usage: TokenUsage | None) -> dict[str, int] | None:
+    if usage is None:
+        return None
+    return {
+        "prompt_tokens": usage.prompt_tokens,
+        "completion_tokens": usage.completion_tokens,
+        "total_tokens": usage.total_tokens,
     }
 
 
@@ -261,6 +272,7 @@ class AgentApi:
                         "type": "done",
                         "turn": _turn_data(event.turn),
                         "frame_id": event.frame_id,
+                        "usage": _usage_data(event.usage),
                     }
         except AgentError as error:
             payload = {
@@ -287,6 +299,7 @@ class AgentApi:
                 "user": _turn_data(result.user_turn),
                 "agent": _turn_data(result.agent_turn),
                 "frame_id": result.frame_id,
+                "usage": _usage_data(result.usage),
             },
         )
 

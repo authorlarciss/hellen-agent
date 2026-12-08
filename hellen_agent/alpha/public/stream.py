@@ -7,6 +7,8 @@ from enum import StrEnum
 
 from hellen_ledger.psi.contracts.alpha import Turn, TurnAuthor
 
+from hellen_agent.alpha.public.usage import TokenUsage
+
 
 class StreamKind(StrEnum):
     """Что пришло в потоке."""
@@ -24,6 +26,7 @@ class StreamEvent:
     turn: Turn | None = None
     text: str | None = None
     frame_id: str | None = None
+    usage: TokenUsage | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.kind, StreamKind):

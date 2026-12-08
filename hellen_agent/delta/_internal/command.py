@@ -16,7 +16,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from hellen_agent.psi.contracts.alpha import ChatRequest, ResponderError
+from hellen_agent.psi.contracts.alpha import (
+    ChatRequest,
+    ResponderError,
+    ResponderReply,
+    StreamChunk,
+    TokenUsage,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,14 +40,14 @@ class CommandResponder:
         if self.timeout <= 0:
             raise ValueError("responder timeout must be positive")
 
-    async def respond(self, request: ChatRequest) -> str:
+    async def respond(self, request: ChatRequest) -> ResponderReply:
         return await asyncio.to_thread(self._respond, request)
 
-    async def stream(self, request: ChatRequest) -> AsyncIterator[str]:
-        """Первый срез: один кусок; реальный SSE — отдельный адаптер."""
-        yield await self.respond(request)
+    async def stream(self, request: ChatRequest) -> AsyncIterator[StreamChunk]:
+        reply = await self.respond(request)
+        yield StreamChunk(text=reply.text, usage=reply.usage)
 
-    def _respond(self, request: ChatRequest) -> str:
+    def _respond(self, request: ChatRequest) -> ResponderReply:
         payload = {
             "version": 1,
             "prompt": request.prompt,
@@ -79,7 +85,18 @@ class CommandResponder:
         text = str(data["text"]).strip()
         if not text:
             raise ResponderError("responder returned empty text")
-        return text
+        usage = None
+        raw_usage = data.get("usage")
+        if isinstance(raw_usage, dict):
+            try:
+                usage = TokenUsage(
+                    prompt_tokens=int(raw_usage["prompt_tokens"]),
+                    completion_tokens=int(raw_usage["completion_tokens"]),
+                    total_tokens=int(raw_usage["total_tokens"]),
+                )
+            except (KeyError, TypeError, ValueError) as error:
+                raise ResponderError("responder returned bad usage") from error
+        return ResponderReply(text=text, usage=usage)
 
 
 __all__ = ["CommandResponder"]

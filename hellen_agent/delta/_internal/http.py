@@ -15,7 +15,13 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from hellen_agent.psi.contracts.alpha import ChatRequest, ResponderError
+from hellen_agent.psi.contracts.alpha import (
+    ChatRequest,
+    ResponderError,
+    ResponderReply,
+    StreamChunk,
+    TokenUsage,
+)
 
 
 def _content(message: dict[str, Any]) -> str:
@@ -52,10 +58,10 @@ class HttpResponder:
         if self.api_key is not None and not self.api_key.strip():
             raise ValueError("responder api_key must be non-empty or None")
 
-    async def respond(self, request: ChatRequest) -> str:
+    async def respond(self, request: ChatRequest) -> ResponderReply:
         return await asyncio.to_thread(self._respond, request)
 
-    async def stream(self, request: ChatRequest) -> AsyncIterator[str]:
+    async def stream(self, request: ChatRequest) -> AsyncIterator[StreamChunk]:
         """Читать OpenAI SSE `delta.content` по мере прихода."""
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue[str | BaseException | None] = asyncio.Queue()
@@ -106,16 +112,18 @@ class HttpResponder:
                 if not isinstance(delta, dict):
                     continue
                 content = delta.get("content")
-                if isinstance(content, str) and content:
-                    yield content
+                text = ""
+                if isinstance(content, str):
+                    text = content
                 elif isinstance(content, list):
                     text = "".join(
                         part.get("text", "")
                         for part in content
                         if isinstance(part, dict) and part.get("type") == "text"
                     )
-                    if text:
-                        yield text
+                usage = _usage(payload.get("usage"))
+                if text or usage is not None:
+                    yield StreamChunk(text=text, usage=usage)
         finally:
             await task
 
@@ -139,7 +147,7 @@ class HttpResponder:
             method="POST",
         )
 
-    def _respond(self, request: ChatRequest) -> str:
+    def _respond(self, request: ChatRequest) -> ResponderReply:
         http_request = self._request(request)
         try:
             with urlopen(http_request, timeout=self.timeout) as response:  # noqa: S310
@@ -167,7 +175,20 @@ class HttpResponder:
         text = _content(first["message"])
         if not text:
             raise ResponderError("http responder returned empty content")
-        return text
+        return ResponderReply(text=text, usage=_usage(data.get("usage")))
+
+
+def _usage(value: Any) -> TokenUsage | None:
+    if not isinstance(value, dict):
+        return None
+    try:
+        return TokenUsage(
+            prompt_tokens=int(value["prompt_tokens"]),
+            completion_tokens=int(value["completion_tokens"]),
+            total_tokens=int(value["total_tokens"]),
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        raise ResponderError("http responder returned bad usage") from error
 
 
 def _as_responder_error(error: BaseException) -> ResponderError:

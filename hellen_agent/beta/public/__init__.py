@@ -14,6 +14,9 @@ from hellen_agent.beta.public.roles import ROLE_AXES as ROLE_AXES
 from hellen_agent.beta.public.roles import ROLE_SCHEMA as ROLE_SCHEMA
 from hellen_agent.beta.public.roles import RoleRepository as RoleRepository
 from hellen_agent.beta.public.sessions import SessionService as SessionService
+from hellen_agent.beta.public.usage import KIND_USAGE as KIND_USAGE
+from hellen_agent.beta.public.usage import USAGE_AXES as USAGE_AXES
+from hellen_agent.beta.public.usage import UsageRepository as UsageRepository
 
 __all__ = [
     "assemble_prompt",
@@ -28,4 +31,7 @@ __all__ = [
     "PolicyEngine",
     "RoleRepository",
     "SessionService",
+    "KIND_USAGE",
+    "USAGE_AXES",
+    "UsageRepository",
 ]

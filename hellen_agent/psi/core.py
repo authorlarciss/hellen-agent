@@ -13,6 +13,7 @@ from hellen_agent.beta.public.approvals import ApprovalRepository
 from hellen_agent.beta.public.policy import PolicyEngine
 from hellen_agent.beta.public.roles import RoleRepository
 from hellen_agent.beta.public.sessions import SessionService
+from hellen_agent.beta.public.usage import UsageRepository
 from hellen_agent.psi.contracts.alpha import Approval, ChatResult, PolicySpec, RoleSpec, StreamEvent
 
 
@@ -23,6 +24,7 @@ class AgentRuntime:
     roles: RoleRepository
     policy: PolicyEngine
     approvals: ApprovalRepository
+    usage: UsageRepository
     sessions: SessionService
 
     async def put_role(self, spec: RoleSpec) -> Entity:
@@ -54,6 +56,9 @@ class AgentRuntime:
             actor=actor,
             approval_id=approval_id,
         )
+
+    async def total_usage(self, session_id: SessionId) -> int:
+        return await self.usage.total_for_session(session_id)
 
     async def list_approvals(self) -> tuple[Approval, ...]:
         return await self.approvals.list_approvals()
