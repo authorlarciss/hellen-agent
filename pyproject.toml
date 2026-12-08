@@ -7,6 +7,8 @@ name = "hellen-agent"
 dynamic = ["version"]
 description = "hellen-agent — рантайм Hellenic: роли, политики и чат-цикл"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.13"
 dependencies = [
     "hellen-alphabet>=0.1,<0.2",
