@@ -133,9 +133,10 @@ id/текст user-turn, ids истории и **prompt**. Это первый �
 3. `user` → `delta*`;
 4. agent-turn; `done`; release в `finally`.
 
-`send` собирает поток в `ChatResult` для обычного HTTP. Echo режет ответ на
-куски; command/HTTP responders пока отдают один кусок (реальный SSE модели —
-следующий адаптер).
+`send` — обычный запрос/ответ (non-SSE), `send_stream` — SSE. Echo режет
+ответ на куски; `HttpResponder.stream` читает OpenAI SSE (`stream: true`,
+`delta.content`, `[DONE]`) через поток/очередь; `CommandResponder` отдаёт
+один кусок.
 
 SSE endpoint: `POST /api/v1/agent/sessions/{id}/messages/stream`,
 `Content-Type: text/event-stream`, события `data: {type, ...}`.
@@ -167,8 +168,7 @@ budget_exceeded. `http_server` запускает `asyncio.run` на запро�
 
 ## Дальше
 
-- ACP responder и настоящий SSE от HTTP-модели; echo/command/HTTP пока
-  отдают один кусок.
+- ACP responder и usage/бюджеты; HTTP SSE уже есть, command — один кусок.
 - Бюджеты токенов (`usage`), полный контекст из ledger, scopes/roles
   токена, persistent rate-limit.
 - Approval на каждый send/опасное действие, а не только на создание сессии.
