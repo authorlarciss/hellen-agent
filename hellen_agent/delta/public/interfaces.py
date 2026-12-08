@@ -8,7 +8,9 @@ from typing import Protocol
 from hellen_alphabet.psi.contracts.alpha import Actor
 from hellen_axis.psi.contracts.alpha import Entity
 from hellen_ledger.psi.contracts.alpha import (
+    Budget,
     ClientId,
+    ContextMode,
     Lease,
     LogRecord,
     Session,
@@ -66,6 +68,17 @@ class ISessionLog(Protocol):
 
 class IAgentRuntime(Protocol):
     """Что HTTP/CLI нужно от рантайма; psi реализует структурно."""
+
+    async def create_session(
+        self,
+        role_id: str,
+        *,
+        cwd: str,
+        project: str | None = None,
+        context_mode: ContextMode = ContextMode.DYNAMIC,
+        budget: Budget | None = None,
+        actor: Actor = Actor.USER,
+    ) -> Session: ...
 
     async def list_sessions(self) -> tuple[Session, ...]: ...
 

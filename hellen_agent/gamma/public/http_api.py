@@ -8,7 +8,7 @@ from typing import Any
 from hellen_alphabet.psi.contracts.alpha import Actor
 from hellen_axis.psi.contracts.alpha import Entity
 from hellen_axis.psi.contracts.iota import facet_to_data
-from hellen_ledger.psi.contracts.alpha import Session, SessionId, Turn
+from hellen_ledger.psi.contracts.alpha import Budget, ContextMode, Session, SessionId, Turn
 
 from hellen_agent.psi.contracts.alpha import (
     ApprovalRequiredError,
@@ -128,6 +128,8 @@ class AgentApi:
         if method == "GET" and path == f"{BASE}/sessions":
             sessions = await self.runtime.list_sessions()
             return Response(200, {"sessions": [_session_data(session) for session in sessions]})
+        if method == "POST" and path == f"{BASE}/sessions":
+            return await self._create_session(body)
         if method == "GET" and path == f"{BASE}/roles":
             roles = await self.runtime.list_roles()
             return Response(200, {"roles": [_role_data(role) for role in roles]})
@@ -153,6 +155,37 @@ class AgentApi:
 
         return _error(404, "not_found", "unknown route")
 
+    async def _create_session(self, body: dict[str, Any] | None) -> Response:
+        if body is None:
+            return _error(400, "bad_request", "json body required")
+        role = body.get("role")
+        cwd = body.get("cwd")
+        project = body.get("project")
+        if not isinstance(role, str) or not role.strip():
+            return _error(400, "bad_request", "role must be a non-empty string")
+        if not isinstance(cwd, str) or not cwd.strip():
+            return _error(400, "bad_request", "cwd must be a non-empty string")
+        if project is not None and not isinstance(project, str):
+            return _error(400, "bad_request", "project must be a string or null")
+        mode_raw = body.get("context_mode", ContextMode.DYNAMIC.value)
+        try:
+            context_mode = ContextMode(str(mode_raw))
+        except ValueError:
+            return _error(400, "bad_request", "bad context_mode")
+        turns = _positive_int(body.get("budget_turns"), "budget_turns")
+        tokens = _positive_int(body.get("budget_tokens"), "budget_tokens")
+        if turns is False or tokens is False:
+            return _error(400, "bad_request", "budgets must be positive integers or null")
+        budget = None if turns is None and tokens is None else Budget(turns=turns, tokens_in=tokens)
+        session = await self.runtime.create_session(
+            role,
+            cwd=cwd,
+            project=project,
+            context_mode=context_mode,
+            budget=budget,
+        )
+        return Response(201, {"session": _session_data(session)})
+
     async def _message(self, session_id: str, body: dict[str, Any] | None) -> Response:
         if body is None:
             return _error(400, "bad_request", "json body required")
@@ -169,6 +202,14 @@ class AgentApi:
                 "frame_id": result.frame_id,
             },
         )
+
+
+def _positive_int(value: object, name: str) -> int | None | bool:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        return False
+    return value
 
 
 def accepts_api(value: str | None) -> bool:

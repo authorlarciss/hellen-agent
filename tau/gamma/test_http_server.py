@@ -55,6 +55,16 @@ def test_server_routes(running: Running) -> None:
     assert json.loads(body)["sessions"][0]["id"] == str(session.id)
 
     request = Request(
+        f"http://127.0.0.1:{port}/api/v1/agent/sessions",
+        data=json.dumps({"role": "role-dev", "cwd": "/work"}).encode(),
+        headers={"X-Agent-Api": "1", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urlopen(request, timeout=5) as response:  # noqa: S310
+        created = json.load(response)
+    assert created["session"]["cwd"] == "/work"
+
+    request = Request(
         f"http://127.0.0.1:{port}/api/v1/agent/sessions/{session.id}/messages",
         data=json.dumps({"text": "hello"}).encode(),
         headers={"X-Agent-Api": "1", "Content-Type": "application/json"},

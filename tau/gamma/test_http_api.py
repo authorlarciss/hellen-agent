@@ -20,9 +20,23 @@ async def test_routes_and_message(tmp_path: Path) -> None:
     health = await api.handle("GET", "/api/v1/agent/health", "")
     assert health.status == 200 and health.body["status"] == "ok"
 
+    created = await api.handle(
+        "POST",
+        "/api/v1/agent/sessions",
+        "",
+        {"role": "role-dev", "cwd": "/new", "project": "p"},
+    )
+    assert created.status == 201
+    assert created.body["session"]["role"].endswith("/role-dev")
+    assert created.body["session"]["role_rev"] == 1
+
     sessions = await api.handle("GET", "/api/v1/agent/sessions", "")
     assert sessions.status == 200
+    assert len(sessions.body["sessions"]) == 2
     assert sessions.body["sessions"][0]["id"] == str(session.id)
+
+    bad = await api.handle("POST", "/api/v1/agent/sessions", "", {"role": "role-dev"})
+    assert bad.status == 400
 
     turns = await api.handle("GET", f"/api/v1/agent/sessions/{session.id}/turns", "")
     assert turns.status == 200 and turns.body["turns"] == []
