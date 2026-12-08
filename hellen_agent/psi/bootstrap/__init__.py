@@ -1,0 +1,57 @@
+"""Сборка рантайма: ledger + модель ролей + сервисы."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+from hellen_axis.psi.contracts.delta import DeltaResolver
+from hellen_ledger.psi.bootstrap import build_ledger
+
+from hellen_agent.beta.public.policy import PolicyEngine
+from hellen_agent.beta.public.roles import RoleRepository
+from hellen_agent.beta.public.sessions import SessionService
+from hellen_agent.delta.public import AgentResolver, IResponder
+from hellen_agent.psi.contracts.gamma import main as _cli_main
+from hellen_agent.psi.core import AgentRuntime
+
+
+def _clock() -> datetime:
+    return datetime.now(UTC)
+
+
+async def build_runtime(
+    ledger_root: Path | str,
+    model_root: Path | str,
+    *,
+    responder: IResponder | None = None,
+    clock: Callable[[], datetime] = _clock,
+) -> AgentRuntime:
+    """Собрать рантайм; схема ролей дополняется при первом запуске."""
+    ledger = build_ledger(ledger_root)
+    storage = DeltaResolver().make_json_storage(model_root)
+    roles = RoleRepository(storage, clock=clock)
+    await roles.ensure_schema()
+    policy = PolicyEngine(roles)
+    resolver = AgentResolver()
+    sessions = SessionService(
+        resolver.make_session_log(ledger),
+        roles,
+        policy,
+        responder or resolver.make_echo_responder(),
+        clock=clock,
+    )
+    return AgentRuntime(roles=roles, policy=policy, sessions=sessions)
+
+
+def run(argv: list[str] | None = None) -> int:
+    """Запустить CLI через композиционный корень."""
+
+    async def factory(ledger_root: Path, model_root: Path) -> AgentRuntime:
+        return await build_runtime(ledger_root, model_root)
+
+    return _cli_main(argv, runtime_factory=factory)
+
+
+__all__ = ["AgentRuntime", "build_runtime", "run"]

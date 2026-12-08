@@ -1,0 +1,165 @@
+"""CLI рантайма: роли, политики, сессии и echo-чат."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+from hellen_alphabet.psi.contracts.alpha import Actor
+from hellen_ledger.psi.contracts.alpha import Budget, ContextMode
+
+from hellen_agent.psi.contracts.alpha import PolicySpec, RoleSpec
+from hellen_agent.psi.contracts.mu import __version__
+
+DEFAULT_LEDGER = Path(".hellen/ledger")
+DEFAULT_MODEL = Path(".hellen/model")
+
+#: Сборщик рантайма передаёт композиционный корень (`psi`), а не CLI.
+RuntimeFactory = Callable[[Path, Path], Awaitable[Any]]
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="hellen-agent", description="рантайм Hellenic")
+    parser.add_argument("--ledger-root", type=Path, default=DEFAULT_LEDGER)
+    parser.add_argument("--model-root", type=Path, default=DEFAULT_MODEL)
+
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    role = commands.add_parser("role")
+    role_commands = role.add_subparsers(dest="role_command", required=True)
+    role_add = role_commands.add_parser("add", help="создать/обновить роль")
+    role_add.add_argument("--id", required=True)
+    role_add.add_argument("--model", required=True)
+    role_add.add_argument("--tool", action="append", default=[])
+    role_add.add_argument("--max-depth", type=int, default=0)
+    role_add.add_argument("--budget-turns", type=int, default=None)
+    role_add.add_argument("--budget-tokens", type=int, default=None)
+    role_add.add_argument("--persona", default="")
+    role_add.add_argument("--cwd", default="")
+    role_add.add_argument("--no-interrupt", action="store_true")
+    role_add.add_argument("--extends", default=None)
+    role_commands.add_parser("list", help="список ролей")
+
+    policy = commands.add_parser("policy")
+    policy_commands = policy.add_subparsers(dest="policy_command", required=True)
+    policy_add = policy_commands.add_parser("add", help="создать/обновить политику")
+    policy_add.add_argument("--id", required=True)
+    policy_add.add_argument("--role", required=True)
+    policy_add.add_argument("--actor", choices=[actor.value for actor in Actor], default="user")
+    policy_add.add_argument("--deny", action="store_true")
+    policy_add.add_argument("--requires-approval", action="store_true")
+    policy_add.add_argument("--budget-turns", type=int, default=None)
+    policy_add.add_argument("--budget-tokens", type=int, default=None)
+
+    session = commands.add_parser("session")
+    session_commands = session.add_subparsers(dest="session_command", required=True)
+    session_create = session_commands.add_parser("create", help="создать сессию")
+    session_create.add_argument("--role", required=True)
+    session_create.add_argument("--cwd", required=True)
+    session_create.add_argument("--project", default=None)
+    session_create.add_argument(
+        "--context-mode",
+        choices=[mode.value for mode in ContextMode],
+        default=ContextMode.DYNAMIC.value,
+    )
+    session_create.add_argument("--budget-turns", type=int, default=None)
+    session_create.add_argument("--budget-tokens", type=int, default=None)
+    session_commands.add_parser("list", help="список сессий")
+
+    chat = commands.add_parser("chat", help="один чат-цикл")
+    chat.add_argument("--session", required=True)
+    chat.add_argument("text")
+
+    history = commands.add_parser("history", help="турны сессии")
+    history.add_argument("--session", required=True)
+    return parser
+
+
+async def _run(namespace: argparse.Namespace, runtime_factory: RuntimeFactory) -> int:
+    namespace.ledger_root.mkdir(parents=True, exist_ok=True)
+    namespace.model_root.mkdir(parents=True, exist_ok=True)
+    runtime = await runtime_factory(namespace.ledger_root, namespace.model_root)
+
+    if namespace.command == "role" and namespace.role_command == "add":
+        role = await runtime.put_role(
+            RoleSpec(
+                id=namespace.id,
+                model=namespace.model,
+                tools=tuple(namespace.tool),
+                max_depth=namespace.max_depth,
+                interrupt=not namespace.no_interrupt,
+                budget_turns=namespace.budget_turns,
+                budget_tokens=namespace.budget_tokens,
+                persona=namespace.persona,
+                cwd=namespace.cwd,
+                extends=namespace.extends,
+            )
+        )
+        print(f"{role.id}\t{role.address}\trev={role.rev}")
+        return 0
+    if namespace.command == "role" and namespace.role_command == "list":
+        for role in await runtime.list_roles():
+            print(f"{role.id}\t{role.address}\trev={role.rev}")
+        return 0
+    if namespace.command == "policy" and namespace.policy_command == "add":
+        policy = await runtime.put_policy(
+            PolicySpec(
+                id=namespace.id,
+                role=namespace.role,
+                actor=Actor(namespace.actor),
+                allow=not namespace.deny,
+                requires_approval=namespace.requires_approval,
+                budget_turns=namespace.budget_turns,
+                budget_tokens=namespace.budget_tokens,
+            )
+        )
+        print(f"{policy.id}\t{policy.address}\trev={policy.rev}")
+        return 0
+    if namespace.command == "session" and namespace.session_command == "create":
+        session = await runtime.create_session(
+            namespace.role,
+            cwd=namespace.cwd,
+            project=namespace.project,
+            context_mode=ContextMode(namespace.context_mode),
+            budget=Budget(turns=namespace.budget_turns, tokens_in=namespace.budget_tokens),
+        )
+        print(f"{session.id}\t{session.role}\trole_rev={session.role_rev}")
+        return 0
+    if namespace.command == "session" and namespace.session_command == "list":
+        for session in await runtime.list_sessions():
+            print(f"{session.id}\t{session.role}\t{session.cwd}")
+        return 0
+    if namespace.command == "chat":
+        result = await runtime.send(namespace.session, namespace.text)
+        print(f"user: {result.user_turn.text}")
+        print(f"agent: {result.agent_turn.text}")
+        print(f"frame: {result.frame_id}")
+        return 0
+    if namespace.command == "history":
+        for turn in await runtime.history(namespace.session):
+            print(f"{turn.author}\t{turn.id}\t{turn.text}")
+        return 0
+    return 2
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    runtime_factory: RuntimeFactory | None = None,
+) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] in {"-v", "--version"}:
+        print(__version__)
+        return 0
+    if runtime_factory is None:
+        print("runtime factory is required (run via hellen-agent)", file=sys.stderr)
+        return 2
+    return asyncio.run(_run(_parser().parse_args(args), runtime_factory))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

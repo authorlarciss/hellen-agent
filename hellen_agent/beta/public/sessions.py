@@ -1,0 +1,181 @@
+"""Сессии и чат-цикл: роль, политика, lease, два турна."""
+
+from __future__ import annotations
+
+import os
+import socket
+from collections.abc import Callable
+from datetime import UTC, datetime
+
+from hellen_alphabet.psi.contracts.alpha import Actor, Address
+from hellen_ledger.psi.contracts.alpha import (
+    Budget,
+    ContextMode,
+    Session,
+    SessionId,
+    Turn,
+    TurnAuthor,
+)
+from hellen_ledger.psi.contracts.beta import turns_from
+from hellen_ledger.psi.contracts.iota import new_client_id, new_session_id
+
+from hellen_agent.beta.public.policy import PolicyEngine
+from hellen_agent.beta.public.roles import RoleRepository
+from hellen_agent.psi.contracts.alpha import (
+    ApprovalRequiredError,
+    BudgetExceededError,
+    ChatRequest,
+    ChatResult,
+    PolicyDeniedError,
+    RoleNotFoundError,
+)
+from hellen_agent.psi.contracts.delta import IResponder, ISessionLog
+from hellen_agent.psi.contracts.iota import frame_id
+
+
+def _clock() -> datetime:
+    return datetime.now(UTC)
+
+
+class SessionService:
+    """Создание сессии и один чат-цикл; запись — только держатель lease."""
+
+    def __init__(
+        self,
+        log: ISessionLog,
+        roles: RoleRepository,
+        policy: PolicyEngine,
+        responder: IResponder,
+        *,
+        clock: Callable[[], datetime] = _clock,
+        host: str | None = None,
+        pid: int | None = None,
+        lease_ttl: int = 60,
+    ) -> None:
+        self._log = log
+        self._roles = roles
+        self._policy = policy
+        self._responder = responder
+        self._clock = clock
+        self._host = host or socket.gethostname()
+        self._pid = pid if pid is not None else os.getpid()
+        self._lease_ttl = lease_ttl
+
+    async def create_session(
+        self,
+        role_id: str,
+        *,
+        cwd: str,
+        project: str | None = None,
+        context_mode: ContextMode = ContextMode.DYNAMIC,
+        budget: Budget | None = None,
+        actor: Actor = Actor.USER,
+    ) -> Session:
+        role = await self._roles.get_role(role_id)
+        if role is None:
+            raise RoleNotFoundError(f"role {role_id!r} not found")
+        decision = await self._policy.decide(role, actor, budget)
+        if not decision.allowed:
+            raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
+        if decision.requires_approval:
+            raise ApprovalRequiredError(f"role {role_id!r} requires approval")
+
+        session = Session(
+            id=new_session_id(),
+            role=str(role.address),
+            cwd=cwd,
+            project=project,
+            context_mode=context_mode,
+            budget=decision.budget,
+            role_rev=role.rev,
+            created_at=self._clock(),
+        )
+        return await self._log.create_session(session)
+
+    async def send(
+        self,
+        session_id: SessionId,
+        text: str,
+        *,
+        actor: Actor = Actor.USER,
+    ) -> ChatResult:
+        session = await self._log.session(session_id)
+        role_id = _role_id(session)
+        role = await self._roles.get_role(role_id)
+        if role is None:
+            raise RoleNotFoundError(f"role {role_id!r} not found")
+
+        turns = await self.history(session_id)
+        decision = await self._policy.decide(role, actor, session.budget)
+        if not decision.allowed:
+            raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
+        if decision.requires_approval:
+            raise ApprovalRequiredError(f"role {role_id!r} requires approval")
+        if (
+            session.budget is not None
+            and session.budget.turns is not None
+            and len(turns) >= session.budget.turns
+        ):
+            raise BudgetExceededError(f"session {session_id!r} turns budget exhausted")
+
+        now = self._clock()
+        client_id = new_client_id()
+        await self._log.acquire(
+            session_id,
+            client_id=client_id,
+            host=self._host,
+            pid=self._pid,
+            ttl_seconds=self._lease_ttl,
+            now=now,
+        )
+        try:
+            parent = turns[-1].id if turns else None
+            user_turn = await self._log.append_turn(
+                session_id,
+                author=TurnAuthor.USER,
+                text=text,
+                now=now,
+                client_id=client_id,
+                parent_id=parent,
+            )
+            frame = frame_id(
+                session_id=str(session.id),
+                role=session.role,
+                role_rev=session.role_rev,
+                user_turn_id=str(user_turn.id),
+                user_text=user_turn.text,
+                history_ids=tuple(str(turn.id) for turn in turns),
+            )
+            request = ChatRequest(session=session, user_turn=user_turn, role=role, history=turns)
+            reply = await self._responder.respond(request)
+            agent_turn = await self._log.append_turn(
+                session_id,
+                author=TurnAuthor.AGENT,
+                text=reply,
+                now=self._clock(),
+                client_id=client_id,
+                parent_id=user_turn.id,
+                frame_id=frame,
+            )
+        finally:
+            await self._log.release(session_id, client_id=client_id, now=self._clock())
+
+        return ChatResult(user_turn=user_turn, agent_turn=agent_turn, frame_id=frame)
+
+    async def history(self, session_id: SessionId) -> tuple[Turn, ...]:
+        records = await self._log.read(session_id)
+        return turns_from(records, session_id)
+
+    async def sessions(self) -> tuple[Session, ...]:
+        return await self._log.sessions()
+
+
+def _role_id(session: Session) -> str:
+    try:
+        address = Address.parse(session.role)
+    except ValueError:
+        return session.role
+    return address.id
+
+
+__all__ = ["SessionService"]

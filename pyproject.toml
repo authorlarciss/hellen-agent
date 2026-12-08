@@ -1,0 +1,193 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hellen-agent"
+dynamic = ["version"]
+description = "hellen-agent — рантайм Hellenic: роли, политики и чат-цикл"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "hellen-alphabet>=0.1,<0.2",
+    "hellen-axis>=0.1,<0.2",
+    "hellen-ledger>=0.1,<0.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.6",
+    "mypy>=1.10",
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "pytest-asyncio>=0.24",
+    "import-linter>=2.0",
+]
+
+[tool.uv.sources]
+hellen-alphabet = { path = "../hellen-alphabet", editable = true }
+hellen-axis = { path = "../hellen-axis", editable = true }
+hellen-ledger = { path = "../hellen-ledger", editable = true }
+
+[tool.setuptools.dynamic]
+version = { attr = "hellen_agent.mu.public.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["hellen_agent*"]
+
+[tool.setuptools.package-data]
+"*" = ["py.typed"]
+
+# Манифест модуля: модули выводятся из дерева и сверяются с этим списком.
+[tool.hellen]
+name = "hellen-agent"
+domain = "agent"
+primary_role = "psi"
+modules = ["alpha", "beta", "delta", "epsilon", "gamma", "iota", "mu", "sigma", "zeta", "psi"]
+provides = []
+consumes = ["IStorageEngine", "ILedgerStore"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = [".", "tau"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["hellen_agent"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+mypy_path = [".", "../hellen-alphabet", "../hellen-axis", "../hellen-ledger"]
+show_error_codes = true
+pretty = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = "-ra -q"
+testpaths = ["tau"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+
+[tool.importlinter]
+root_package = "hellen_agent"
+include_external_packages = false
+
+[[tool.importlinter.contracts]]
+name = "Модули независимы"
+type = "independence"
+modules = [
+    "hellen_agent.alpha",
+    "hellen_agent.beta",
+    "hellen_agent.delta",
+    "hellen_agent.epsilon",
+    "hellen_agent.gamma",
+    "hellen_agent.iota",
+    "hellen_agent.mu",
+    "hellen_agent.sigma",
+    "hellen_agent.zeta"
+]
+ignore_imports = [
+    "hellen_agent.psi.contracts.** -> hellen_agent.alpha.**",
+    "hellen_agent.psi.contracts.** -> hellen_agent.beta.**",
+    "hellen_agent.psi.contracts.** -> hellen_agent.delta.**",
+    "hellen_agent.psi.contracts.** -> hellen_agent.iota.**",
+    "hellen_agent.psi.contracts.** -> hellen_agent.gamma.**",
+    "hellen_agent.psi.contracts.** -> hellen_agent.mu.**",
+    "hellen_agent.psi.contracts.** -> hellen_agent.sigma.**"
+]
+unmatched_ignore_imports_alerting = "error"
+
+[[tool.importlinter.contracts]]
+name = "Psi и main не импортируют _internal напрямую"
+type = "forbidden"
+source_modules = [
+    "hellen_agent.psi",
+    "hellen_agent.main",
+]
+forbidden_modules = [
+    "hellen_agent.alpha._internal",
+    "hellen_agent.beta._internal",
+    "hellen_agent.delta._internal",
+    "hellen_agent.epsilon._internal",
+    "hellen_agent.gamma._internal",
+    "hellen_agent.iota._internal",
+    "hellen_agent.mu._internal",
+    "hellen_agent.sigma._internal",
+    "hellen_agent.zeta._internal"
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Public не импортирует _internal (кроме resolver)"
+type = "forbidden"
+source_modules = [
+    "hellen_agent.alpha.public",
+    "hellen_agent.beta.public",
+    "hellen_agent.delta.public",
+    "hellen_agent.epsilon.public",
+    "hellen_agent.gamma.public",
+    "hellen_agent.iota.public",
+    "hellen_agent.mu.public",
+    "hellen_agent.sigma.public",
+    "hellen_agent.zeta.public"
+]
+forbidden_modules = [
+    "hellen_agent.alpha._internal",
+    "hellen_agent.beta._internal",
+    "hellen_agent.delta._internal",
+    "hellen_agent.epsilon._internal",
+    "hellen_agent.gamma._internal",
+    "hellen_agent.iota._internal",
+    "hellen_agent.mu._internal",
+    "hellen_agent.sigma._internal",
+    "hellen_agent.zeta._internal"
+]
+ignore_imports = [
+    "hellen_agent.sigma.public.resolver -> hellen_agent.sigma._internal.setup",
+    "hellen_agent.delta.public.resolver -> hellen_agent.delta._internal.**",
+]
+unmatched_ignore_imports_alerting = "error"
+
+[[tool.importlinter.contracts]]
+name = "Zeta._internal не импортируется никем"
+type = "forbidden"
+source_modules = [
+    "hellen_agent.alpha",
+    "hellen_agent.beta",
+    "hellen_agent.delta",
+    "hellen_agent.epsilon",
+    "hellen_agent.gamma",
+    "hellen_agent.iota",
+    "hellen_agent.mu",
+    "hellen_agent.sigma",
+    "hellen_agent.zeta",
+    "hellen_agent.psi",
+    "hellen_agent.main"
+]
+forbidden_modules = [
+    "hellen_agent.zeta._internal",
+]
+
+[[tool.importlinter.contracts]]
+name = "main импортирует только psi"
+type = "forbidden"
+source_modules = ["hellen_agent.main"]
+forbidden_modules = [
+    "hellen_agent.alpha",
+    "hellen_agent.beta",
+    "hellen_agent.delta",
+    "hellen_agent.epsilon",
+    "hellen_agent.gamma",
+    "hellen_agent.iota",
+    "hellen_agent.mu",
+    "hellen_agent.sigma",
+    "hellen_agent.zeta"
+]
+allow_indirect_imports = true

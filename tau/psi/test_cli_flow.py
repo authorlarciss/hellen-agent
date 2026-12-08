@@ -1,0 +1,38 @@
+"""tau/psi: CLI-поток через композиционный корень."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from hellen_agent.psi.bootstrap import run
+
+
+def args(tmp_path: Path, *rest: str) -> list[str]:
+    return [
+        "--ledger-root",
+        str(tmp_path / "ledger"),
+        "--model-root",
+        str(tmp_path / "model"),
+        *rest,
+    ]
+
+
+def test_cli_role_session_chat(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(args(tmp_path, "role", "add", "--id", "role-dev", "--model", "echo")) == 0
+    assert "role-dev" in capsys.readouterr().out
+
+    assert run(args(tmp_path, "session", "create", "--role", "role-dev", "--cwd", "/work")) == 0
+    session_id = capsys.readouterr().out.split("\t")[0]
+
+    assert run(args(tmp_path, "chat", "--session", session_id, "hello")) == 0
+    output = capsys.readouterr().out
+    assert "user: hello" in output
+    assert "agent: echo: hello" in output
+    assert "frame: sha256:" in output
+
+    assert run(args(tmp_path, "history", "--session", session_id)) == 0
+    history = capsys.readouterr().out
+    assert history.count("user\t") == 1
+    assert history.count("agent\t") == 1

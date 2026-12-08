@@ -1,0 +1,29 @@
+"""Контракт alpha для внешнего использования."""
+
+from hellen_agent.alpha.public import AgentError as AgentError
+from hellen_agent.alpha.public import ApprovalRequiredError as ApprovalRequiredError
+from hellen_agent.alpha.public import BudgetExceededError as BudgetExceededError
+from hellen_agent.alpha.public import ChatRequest as ChatRequest
+from hellen_agent.alpha.public import ChatResult as ChatResult
+from hellen_agent.alpha.public import ErrorCode as ErrorCode
+from hellen_agent.alpha.public import PolicyDecision as PolicyDecision
+from hellen_agent.alpha.public import PolicyDeniedError as PolicyDeniedError
+from hellen_agent.alpha.public import PolicySpec as PolicySpec
+from hellen_agent.alpha.public import RoleNotFoundError as RoleNotFoundError
+from hellen_agent.alpha.public import RoleSpec as RoleSpec
+from hellen_agent.alpha.public import RoleStoreError as RoleStoreError
+
+__all__ = [
+    "AgentError",
+    "ApprovalRequiredError",
+    "BudgetExceededError",
+    "ChatRequest",
+    "ChatResult",
+    "ErrorCode",
+    "PolicyDecision",
+    "PolicyDeniedError",
+    "PolicySpec",
+    "RoleNotFoundError",
+    "RoleSpec",
+    "RoleStoreError",
+]

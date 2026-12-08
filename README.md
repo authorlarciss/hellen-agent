@@ -1,0 +1,61 @@
+# hellen-agent
+
+Рантайм Hellenic: роли и политики как данные модели, сессии с адресом роли
+и `role_rev`, чат-цикл из двух турнов. Первый срез доказывает цикл
+**echo-responder'ом**: без сети, модели и внешних ключей.
+
+## Запуск
+
+```bash
+uv sync --extra dev
+python -m hellen_agent.main --ledger-root .hellen/ledger --model-root .hellen/model \
+  role add --id role-dev --model echo --tool shell --budget-turns 5 --persona "dev"
+python -m hellen_agent.main --ledger-root .hellen/ledger --model-root .hellen/model \
+  session create --role role-dev --cwd /work
+python -m hellen_agent.main --ledger-root .hellen/ledger --model-root .hellen/model \
+  chat --session <id> "hello"
+```
+
+Ответ:
+
+```
+user: hello
+agent: echo: hello
+frame: sha256:...
+```
+
+`--version` работает без рантайма.
+
+## Что умеет
+
+- `kind=role`/`kind=policy` в модели: схема осей, провенанс, ревизии;
+- политика: явный deny сильнее allow, бюджет — минимум роли/политики/запроса;
+- сессия: `role` — адрес `hellen://axis/entity/<id>`, `role_rev` — снимок;
+- чат: user-turn → frame_id → agent-turn; в dynamic-сессии ledger пишет
+  fallback-выжимку;
+- lease: запись только держателем, освобождается после цикла;
+- CLI: роли, политики, сессии, чат, история.
+
+## Границы
+
+- `hellen-agent` **не знает UI**; HTTP для `AgentPanel` — следующий срез.
+- Responder — `EchoResponder`; реальная модель/ACP — отдельный адаптер.
+- `frame_id` — первый срез (сессия, роль/ревизия, user-turn); полная сборка
+  контекста — долг `hellen-ledger`.
+- Нет policy по умолчанию: если правил нет — роль разрешена. Явный deny
+  запрещает; `requires_approval` пока поднимает ошибку, а не UI-approval.
+- Нет бюджета токенов на входе: лимит токенов хранится, но responder его не
+  считает.
+
+## Проверки
+
+```bash
+uv run ruff format --check .
+uv run ruff check .
+uv run mypy .
+uv run pytest
+PATH="$PWD/.venv/bin:$HOME/Projects/Hellenic/hellen-omicron/.venv/bin:$PATH" hellen check .
+```
+
+`hellen check .` — 7/7; тесты покрывают роли/политики, сессию, lease-цикл,
+`frame_id`, CLI-поток и персистентность модели.
