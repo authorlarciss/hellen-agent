@@ -13,8 +13,8 @@
 
 1. **Отдельный HTTP API рантайма** `/api/v1/agent/*`; порт 8767.
 2. **`X-Agent-Api: 1`** — обязательный заголовок; без него 400.
-3. **Маршруты:** `sessions`, `sessions/{id}/turns`, `sessions/{id}/messages`
-   (POST), `roles`, `health`.
+3. **Маршруты:** `sessions` (GET/POST), `sessions/{id}/turns`,
+   `sessions/{id}/messages` (POST), `roles`, `health`.
 4. **UI проксирует только `/runtime/api/v1`** на рантайм; `/api/v1`
    остаётся Агорой и GET. POST вне `/runtime` — `405 readonly`.
 5. **Ошибки — коды:** 403 policy, 404 session/role, 409 approval/budget,

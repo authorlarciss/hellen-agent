@@ -33,7 +33,8 @@ python -m hellen_agent.main --ledger-root .hellen/ledger --model-root .hellen/mo
   serve --port 8767
 ```
 
-`GET /api/v1/agent/sessions`, `GET /api/v1/agent/sessions/{id}/turns`,
+`GET /api/v1/agent/sessions`, `POST /api/v1/agent/sessions` (role/cwd),
+`GET /api/v1/agent/sessions/{id}/turns`,
 `POST /api/v1/agent/sessions/{id}/messages`, `GET /api/v1/agent/roles`,
 `GET /api/v1/agent/health`; заголовок `X-Agent-Api: 1`.
 
@@ -46,8 +47,8 @@ python -m hellen_agent.main --ledger-root .hellen/ledger --model-root .hellen/mo
   fallback-выжимку;
 - lease: запись только держателем, освобождается после цикла;
 - CLI: роли, политики, сессии, чат, история;
-- HTTP API для `AgentPanel`: сессии, история, send, роли; POST — только
-  сообщения, архив не пишется.
+- HTTP API для `AgentPanel`: сессии (list/create), история, send, роли;
+  POST — только runtime, архив не пишется.
 
 ## Границы
 

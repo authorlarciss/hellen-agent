@@ -91,6 +91,7 @@ user-turn, ids истории. Это **не** полная сборка кон�
 
 - `GET /api/v1/agent/health`;
 - `GET /api/v1/agent/sessions`;
+- `POST /api/v1/agent/sessions` (`role`, `cwd`, optional project/mode/budgets);
 - `GET /api/v1/agent/sessions/{id}/turns`;
 - `POST /api/v1/agent/sessions/{id}/messages` (`{"text": "..."}`);
 - `GET /api/v1/agent/roles`.
