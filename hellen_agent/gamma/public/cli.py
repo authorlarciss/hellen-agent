@@ -121,6 +121,15 @@ def _parser() -> argparse.ArgumentParser:
     line_set.add_argument("--session", required=True)
     line_set.add_argument("--tip", required=True)
 
+    range_summary = commands.add_parser("range-summary")
+    range_commands = range_summary.add_subparsers(dest="range_command", required=True)
+    range_create = range_commands.add_parser("create")
+    range_create.add_argument("--session", required=True)
+    range_create.add_argument("--turns", required=True, help="TurnId через запятую")
+    range_create.add_argument("--ratio", type=float, required=True)
+    range_list = range_commands.add_parser("list")
+    range_list.add_argument("--session", required=True)
+
     approval = commands.add_parser("approval")
     approval_commands = approval.add_subparsers(dest="approval_command", required=True)
     approval_commands.add_parser("list", help="список approval")
@@ -290,6 +299,19 @@ async def _run(namespace: argparse.Namespace, runtime_factory: RuntimeFactory) -
             TurnId(namespace.turn),
         )
         print(f"{result.user_turn.id}\t{result.agent_turn.id}\t{result.frame_id}")
+        return 0
+    if namespace.command == "range-summary" and namespace.range_command == "create":
+        turn_ids = tuple(TurnId(part) for part in namespace.turns.split(",") if part)
+        summary = await runtime.summarize_range(
+            SessionId(namespace.session),
+            turn_ids,
+            namespace.ratio,
+        )
+        print(f"{summary.id}\t{summary.ratio}\t{summary.text}")
+        return 0
+    if namespace.command == "range-summary" and namespace.range_command == "list":
+        for summary in await runtime.range_summaries(SessionId(namespace.session)):
+            print(f"{summary.id}\t{summary.ratio}\t{summary.text}")
         return 0
     if namespace.command == "line" and namespace.line_command == "get":
         tip = await runtime.line_tip(SessionId(namespace.session))

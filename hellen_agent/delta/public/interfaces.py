@@ -17,6 +17,7 @@ from hellen_ledger.psi.contracts.alpha import (
     LogRecord,
     Session,
     SessionId,
+    Summary,
     Turn,
     TurnAuthor,
     TurnId,
@@ -140,6 +141,12 @@ class IAgentRuntime(Protocol):
     async def set_context(
         self, session_id: SessionId, settings: ContextSettings
     ) -> ContextSettings: ...
+
+    async def summarize_range(
+        self, session_id: SessionId, turn_ids: tuple[TurnId, ...], ratio: float
+    ) -> Summary: ...
+
+    async def range_summaries(self, session_id: SessionId) -> tuple[Summary, ...]: ...
 
     async def list_approvals(self) -> tuple[Approval, ...]: ...
 

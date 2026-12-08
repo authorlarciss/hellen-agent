@@ -18,6 +18,7 @@ from hellen_ledger.psi.contracts.alpha import (
     Pin,
     Session,
     SessionId,
+    Summary,
     Turn,
     TurnAuthor,
     TurnId,
@@ -32,6 +33,7 @@ from hellen_agent.beta.public.context_config import ContextConfigRepository
 from hellen_agent.beta.public.line_state import LineStateRepository
 from hellen_agent.beta.public.policy import PolicyEngine
 from hellen_agent.beta.public.roles import RoleRepository
+from hellen_agent.beta.public.summaries import SummaryRepository
 from hellen_agent.beta.public.usage import UsageRepository
 from hellen_agent.psi.contracts.alpha import (
     ApprovalRequiredError,
@@ -67,6 +69,7 @@ class SessionService:
         usage: UsageRepository,
         context: ContextConfigRepository,
         line_state: LineStateRepository,
+        summaries: SummaryRepository,
         responder: IResponder,
         *,
         clock: Callable[[], datetime] = _clock,
@@ -81,6 +84,7 @@ class SessionService:
         self._usage = usage
         self._context = context
         self._line_state = line_state
+        self._summaries = summaries
         self._responder = responder
         self._clock = clock
         self._host = host or socket.gethostname()
@@ -165,6 +169,7 @@ class SessionService:
         effects: tuple[Effect, ...],
         dyn: tuple[DynTurn, ...],
         settings: ContextSettings,
+        summaries: tuple[Summary, ...],
         client_id: ClientId,
     ) -> tuple[Turn, str]:
         prompt = assemble_prompt(
@@ -177,6 +182,7 @@ class SessionService:
             dyn=dyn,
             mode=settings.mode,
             raw_tail=settings.raw_tail,
+            summaries=summaries,
         )
         frame = frame_id(
             session_id=str(session.id),
@@ -233,6 +239,7 @@ class SessionService:
         effects = effects_from(records, session_id)
         dyn = await self._log.dyn(session_id)
         settings = await self._context.get(session_id, session.context_mode)
+        summaries = await self._summaries.list(session_id)
         decision = await self._policy.decide(role, actor, session.budget)
         if not decision.allowed:
             raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
@@ -265,6 +272,7 @@ class SessionService:
                 effects=effects,
                 dyn=dyn,
                 settings=settings,
+                summaries=summaries,
                 client_id=client_id,
             )
             await self._line_state.set(session_id, agent_turn.id)
@@ -299,6 +307,7 @@ class SessionService:
         effects = effects_from(records, session_id)
         dyn = await self._log.dyn(session_id)
         settings = await self._context.get(session_id, session.context_mode)
+        summaries = await self._summaries.list(session_id)
         decision = await self._policy.decide(role, actor, session.budget)
         if not decision.allowed:
             raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
@@ -323,6 +332,7 @@ class SessionService:
                 effects=effects,
                 dyn=dyn,
                 settings=settings,
+                summaries=summaries,
                 client_id=client_id,
             )
             await self._line_state.set(session_id, agent_turn.id)
@@ -354,6 +364,7 @@ class SessionService:
         effects = effects_from(records, session_id)
         dyn = await self._log.dyn(session_id)
         settings = await self._context.get(session_id, session.context_mode)
+        summaries = await self._summaries.list(session_id)
         decision = await self._policy.decide(role, actor, session.budget)
         if not decision.allowed:
             raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
@@ -398,6 +409,7 @@ class SessionService:
                 dyn=dyn,
                 mode=settings.mode,
                 raw_tail=settings.raw_tail,
+                summaries=summaries,
             )
             frame = frame_id(
                 session_id=str(session.id),
@@ -462,6 +474,7 @@ class SessionService:
         effects = effects_from(records, session_id)
         dyn = await self._log.dyn(session_id)
         settings = await self._context.get(session_id, session.context_mode)
+        summaries = await self._summaries.list(session_id)
         decision = await self._policy.decide(role, actor, session.budget)
         if not decision.allowed:
             raise PolicyDeniedError(f"role {role_id!r}: {decision.reason}")
@@ -507,6 +520,7 @@ class SessionService:
                 dyn=dyn,
                 mode=settings.mode,
                 raw_tail=settings.raw_tail,
+                summaries=summaries,
             )
             frame = frame_id(
                 session_id=str(session.id),

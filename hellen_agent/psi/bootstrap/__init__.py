@@ -13,8 +13,10 @@ from hellen_agent.beta.public.approvals import ApprovalRepository
 from hellen_agent.beta.public.context_config import ContextConfigRepository
 from hellen_agent.beta.public.line_state import LineStateRepository
 from hellen_agent.beta.public.policy import PolicyEngine
+from hellen_agent.beta.public.range_summaries import RangeSummaryService
 from hellen_agent.beta.public.roles import RoleRepository
 from hellen_agent.beta.public.sessions import SessionService
+from hellen_agent.beta.public.summaries import SummaryRepository
 from hellen_agent.beta.public.usage import UsageRepository
 from hellen_agent.delta.public import AgentResolver, IResponder
 from hellen_agent.psi.contracts.gamma import main as _cli_main
@@ -45,6 +47,8 @@ async def build_runtime(
     await context.ensure_schema()
     line_state = LineStateRepository(storage, clock=clock)
     await line_state.ensure_schema()
+    summaries = SummaryRepository(storage, clock=clock)
+    await summaries.ensure_schema()
     policy = PolicyEngine(roles)
     resolver = AgentResolver()
     sessions = SessionService(
@@ -55,6 +59,16 @@ async def build_runtime(
         usage,
         context,
         line_state,
+        summaries,
+        responder or resolver.make_echo_responder(),
+        clock=clock,
+    )
+    range_summaries = RangeSummaryService(
+        resolver.make_session_log(ledger),
+        roles,
+        context,
+        line_state,
+        summaries,
         responder or resolver.make_echo_responder(),
         clock=clock,
     )
@@ -66,6 +80,7 @@ async def build_runtime(
         context=context,
         line_state=line_state,
         sessions=sessions,
+        range_summary_service=range_summaries,
     )
 
 

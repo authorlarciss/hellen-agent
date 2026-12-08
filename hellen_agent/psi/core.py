@@ -13,6 +13,7 @@ from hellen_ledger.psi.contracts.alpha import (
     DynTurn,
     Session,
     SessionId,
+    Summary,
     Turn,
     TurnId,
 )
@@ -21,6 +22,7 @@ from hellen_agent.beta.public.approvals import ApprovalRepository
 from hellen_agent.beta.public.context_config import ContextConfigRepository
 from hellen_agent.beta.public.line_state import LineStateRepository
 from hellen_agent.beta.public.policy import PolicyEngine
+from hellen_agent.beta.public.range_summaries import RangeSummaryService
 from hellen_agent.beta.public.roles import RoleRepository
 from hellen_agent.beta.public.sessions import SessionService
 from hellen_agent.beta.public.usage import UsageRepository
@@ -45,6 +47,7 @@ class AgentRuntime:
     context: ContextConfigRepository
     line_state: LineStateRepository
     sessions: SessionService
+    range_summary_service: RangeSummaryService
 
     async def put_role(self, spec: RoleSpec) -> Entity:
         return await self.roles.put_role(spec)
@@ -84,6 +87,17 @@ class AgentRuntime:
         self, session_id: SessionId, settings: ContextSettings
     ) -> ContextSettings:
         return await self.context.set(session_id, settings)
+
+    async def summarize_range(
+        self,
+        session_id: SessionId,
+        turn_ids: tuple[TurnId, ...],
+        ratio: float,
+    ) -> Summary:
+        return await self.range_summary_service.summarize(session_id, turn_ids, ratio)
+
+    async def range_summaries(self, session_id: SessionId) -> tuple[Summary, ...]:
+        return await self.range_summary_service.list(session_id)
 
     async def line_tip(self, session_id: SessionId) -> TurnId | None:
         return await self.sessions.line_tip(session_id)

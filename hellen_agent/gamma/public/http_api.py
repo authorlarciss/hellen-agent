@@ -15,6 +15,7 @@ from hellen_ledger.psi.contracts.alpha import (
     DynTurn,
     Session,
     SessionId,
+    Summary,
     Turn,
     TurnId,
 )
@@ -48,6 +49,7 @@ ENDPOINTS = (
     f"{BASE}/sessions/{{id}}/line",
     f"{BASE}/sessions/{{id}}/turns/{{turn}}/edit",
     f"{BASE}/sessions/{{id}}/turns/{{turn}}/regenerate",
+    f"{BASE}/sessions/{{id}}/range-summaries",
     f"{BASE}/sessions/{{id}}/turns/{{turn}}/summary",
     f"{BASE}/roles",
     f"{BASE}/approvals",
@@ -66,6 +68,21 @@ class Response:
 
 def _error(status: int, code: str, message: str) -> Response:
     return Response(status=status, body={"error": {"code": code, "message": message}})
+
+
+def _range_data(summary: Summary) -> dict[str, Any]:
+    return {
+        "id": str(summary.id),
+        "text": summary.text,
+        "turns": [str(turn) for turn in summary.turns],
+        "line_hash": summary.snapshot.line_hash,
+        "tip": None if summary.snapshot.tip is None else str(summary.snapshot.tip),
+        "context_mode": summary.snapshot.context_mode.value,
+        "frame_id": summary.snapshot.frame_id,
+        "ratio": summary.ratio,
+        "orphaned": summary.orphaned,
+        "created_at": summary.created_at.isoformat(),
+    }
 
 
 def _context_data(settings: ContextSettings) -> dict[str, Any]:
@@ -246,6 +263,17 @@ class AgentApi:
                         "turns": [_turn_data(turn) for turn in turns],
                     },
                 )
+            if method == "GET" and tail == "range-summaries":
+                range_summaries = await self.runtime.range_summaries(SessionId(session_id))
+                return Response(
+                    200,
+                    {
+                        "session_id": session_id,
+                        "summaries": [_range_data(summary) for summary in range_summaries],
+                    },
+                )
+            if method == "POST" and tail == "range-summaries":
+                return await self._range(session_id, body)
             if method == "GET" and tail == "line":
                 tip = await self.runtime.line_tip(SessionId(session_id))
                 turns = await self.runtime.line(SessionId(session_id))
@@ -308,6 +336,26 @@ class AgentApi:
             return _error(400, "bad_request", f"bad context settings: {error}")
         saved = await self.runtime.set_context(SessionId(session_id), settings)
         return Response(200, {"context": _context_data(saved)})
+
+    async def _range(self, session_id: str, body: dict[str, Any] | None) -> Response:
+        if body is None:
+            return _error(400, "bad_request", "json body required")
+        raw_turns = body.get("turns")
+        ratio = body.get("ratio")
+        if (
+            not isinstance(raw_turns, list)
+            or not raw_turns
+            or not all(isinstance(turn, str) and turn for turn in raw_turns)
+        ):
+            return _error(400, "bad_request", "turns must be a non-empty list of ids")
+        if isinstance(ratio, bool) or not isinstance(ratio, int | float):
+            return _error(400, "bad_request", "ratio must be a number")
+        summary = await self.runtime.summarize_range(
+            SessionId(session_id),
+            tuple(TurnId(turn) for turn in raw_turns),
+            float(ratio),
+        )
+        return Response(200, {"summary": _range_data(summary)})
 
     async def _line(self, session_id: str, body: dict[str, Any] | None) -> Response:
         if body is None or not isinstance(body.get("tip"), str) or not body["tip"]:

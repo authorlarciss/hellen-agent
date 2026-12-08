@@ -228,3 +228,36 @@ async def test_line_edit_regenerate_routes(tmp_path: Path) -> None:
     assert old_tip.status == 200
     replay = await api.handle("GET", f"/api/v1/agent/sessions/{session.id}/line", "")
     assert replay.body["turns"] == [user_id, agent_id]
+
+
+async def test_range_summary_routes(tmp_path: Path) -> None:
+    runtime = await build_runtime(tmp_path / "ledger", tmp_path / "model")
+    await runtime.put_role(RoleSpec(id="role-dev", model="echo"))
+    session = await runtime.create_session("role-dev", cwd="/work")
+    api = AgentApi(runtime)
+    sent = await api.handle(
+        "POST", f"/api/v1/agent/sessions/{session.id}/messages", "", {"text": "one"}
+    )
+    user_id = sent.body["user"]["id"]
+    agent_id = sent.body["agent"]["id"]
+
+    created = await api.handle(
+        "POST",
+        f"/api/v1/agent/sessions/{session.id}/range-summaries",
+        "",
+        {"turns": [user_id, agent_id], "ratio": 0.5},
+    )
+    assert created.status == 200
+    assert created.body["summary"]["turns"] == [user_id, agent_id]
+
+    listed = await api.handle("GET", f"/api/v1/agent/sessions/{session.id}/range-summaries", "")
+    assert listed.status == 200
+    assert listed.body["summaries"][0]["id"] == created.body["summary"]["id"]
+
+    bad = await api.handle(
+        "POST",
+        f"/api/v1/agent/sessions/{session.id}/range-summaries",
+        "",
+        {"turns": [user_id], "ratio": 2},
+    )
+    assert bad.status == 400
